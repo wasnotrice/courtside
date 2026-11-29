@@ -54,7 +54,7 @@ describe('seasons', () => {
 	});
 
 	it('creates a season only when none includes the date', () => {
-		const state = structure().reduce(apply, emptyState());
+		const state = structure().reduce((s, m) => apply(s, m), emptyState());
 		expect(ensureSeason(state, '2026-11-06')).toEqual([]);
 		expect(ensureSeason(state, '2027-09-01')).toEqual([
 			{ name: 'season.put', args: { id: expect.any(String), name: '2027–28', starts_on: '2027-08-01', ends_on: '2028-07-31' } }
@@ -80,7 +80,7 @@ describe('rosterOf', () => {
 			entry(jv, ana.args.id, '30'),
 			entry(varsity, ana.args.id, '3'),
 			entry(jv, bea.args.id, '12')
-		].reduce(apply, emptyState());
+		].reduce((s, m) => apply(s, m), emptyState());
 
 		const all = rosterOf(state, PROGRAM, SEASON);
 		expect(all.map((r) => [r.player.name, r.jersey, r.teamIds.length])).toEqual([

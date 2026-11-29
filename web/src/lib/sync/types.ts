@@ -187,6 +187,20 @@ export interface MutationArgs {
 
 export type MutationName = keyof MutationArgs;
 
+/** A role a user holds in one program (server: Courtside.Accounts). */
+export type Role = 'admin' | 'coach' | 'games' | 'practice';
+
+/**
+ * A user's scope: what they may do in the organization. Whether they're its admin, and
+ * their roles by program id. `id` changes whenever their scope does. A device without
+ * a user has no scope (null), meaning full access until sign-in launches.
+ */
+export interface Scope {
+	id: string;
+	org_admin: boolean;
+	roles: Readonly<Record<string, readonly Role[]>>;
+}
+
 /** A mutation as the UI asks for it, before it has an id. */
 export type MutationInput = {
 	[N in MutationName]: { name: N; args: MutationArgs[N] };
@@ -221,6 +235,11 @@ export interface PullResponse {
 	cursor: number;
 	/** Changes when the server's data is recreated or restored: pull from scratch. */
 	data_id: string;
+	/**
+	 * The user's scope, or null for a device without a user. When its id changes, pull
+	 * from scratch: rows of a newly granted program wouldn't otherwise arrive.
+	 */
+	scope?: Scope | null;
 	last_mutation_id: number;
 	rejections: Rejection[];
 	changes: {
@@ -240,6 +259,8 @@ export interface PullResponse {
 /** One change to a row, from the server's change log (GET /api/history). */
 export interface HistoryEntry {
 	version: number;
+	/** The user who made the change; null for a device without a user (before sign-in). */
+	by: string | null;
 	client_id: string;
 	mutation_id: number;
 	name: string;

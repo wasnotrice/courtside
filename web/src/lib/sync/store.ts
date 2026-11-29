@@ -9,6 +9,7 @@ import {
 	type PendingMutation,
 	type PullResponse,
 	type Rejection,
+	type Scope,
 	type State
 } from './types';
 
@@ -22,6 +23,8 @@ export interface Snapshot {
 	dataId: string | null;
 	/** The last of this client's mutations the server has processed. */
 	lastMutationId: number;
+	/** The user's scope from the last pull; null for a device without a user. */
+	scope: Scope | null;
 	base: State;
 	pending: PendingMutation[];
 	rejections: Rejection[];
@@ -73,6 +76,7 @@ export class MemoryStore implements LocalStore {
 			cursor: 0,
 			dataId: null,
 			lastMutationId: 0,
+			scope: null,
 			base: emptyState(),
 			pending: [],
 			rejections: []
@@ -93,6 +97,7 @@ export class MemoryStore implements LocalStore {
 		snap.cursor = pull.cursor;
 		snap.dataId = pull.data_id;
 		snap.lastMutationId = pull.last_mutation_id;
+		snap.scope = pull.scope ?? null;
 		snap.pending = snap.pending.filter((m) => m.id > pull.last_mutation_id);
 		addUnique(snap.rejections, pull.rejections);
 	}

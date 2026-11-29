@@ -25,3 +25,6 @@ they can be added later without changing the data or the protocol.
   the guarantee that version order matches commit order (see `docs/sync-protocol.md`).
 - Limiting a coach to their own program later is a filter on pull. It doesn't change
   the cursor, because versions within an organization still increase in commit order.
+  (Note, 2026-11-29: phase 4 does this, with one addition. When a user's programs
+  change, their phone pulls from scratch, because a newly granted program's rows sit at
+  versions below its cursor. See `docs/sync-protocol.md`, "Users and roles".)

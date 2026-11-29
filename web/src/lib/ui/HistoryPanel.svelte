@@ -96,7 +96,8 @@ Revert for each edit. Shown inside the sheet that edits the row. Needs a connect
 		restored: 'Restored',
 		refused: 'Not saved'
 	};
-	const who = (e: HistoryEntry) => (e.client_id === snap.clientId ? 'This phone' : 'Another phone');
+	// The author's name once sign-in records one; before that, which phone.
+	const who = (e: HistoryEntry) => e.by ?? (e.client_id === snap.clientId ? 'This phone' : 'Another phone');
 
 	async function revert(e: HistoryEntry, oldest: boolean) {
 		const change = revertOf(table, key, e, oldest);

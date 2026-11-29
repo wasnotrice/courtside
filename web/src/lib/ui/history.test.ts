@@ -4,6 +4,7 @@ import { ago, changedSince, kindOf, revertOf, shownChanges } from './history';
 
 const entry = (over: Partial<HistoryEntry>): HistoryEntry => ({
 	version: 1,
+	by: null,
 	client_id: 'a',
 	mutation_id: 1,
 	name: 'play.put',

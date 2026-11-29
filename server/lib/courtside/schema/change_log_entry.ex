@@ -11,6 +11,7 @@ defmodule Courtside.Schema.ChangeLogEntry do
     field :organization_id, :binary_id
     field :version, :integer
     field :client_id, :string
+    field :user_id, :binary_id
     field :mutation_id, :integer
     field :name, :string
     field :args, :map

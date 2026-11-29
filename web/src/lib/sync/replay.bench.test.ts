@@ -9,7 +9,7 @@ import { emptyState, type PendingMutation, type State } from './types';
 
 it('replays a season-sized base with 400 pending plays', () => {
 	// The base: a season already synced, ~25 games of 400 plays and a 15-player roster.
-	let base: State = structure().reduce(apply, emptyState());
+	let base: State = structure().reduce((s, m) => apply(s, m), emptyState());
 	const players = Array.from({ length: 15 }, (_, i) => player({ name: `P${i}` }));
 	for (const p of players) base = apply(base, p);
 	for (let g = 0; g < 24; g++) {

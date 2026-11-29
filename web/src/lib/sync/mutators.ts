@@ -26,10 +26,12 @@ import {
 	type Result,
 	type RosterEntry,
 	type Run,
+	type Scope,
 	type Season,
 	type State,
 	type Team
 } from './types';
+import { authorize } from './permissions';
 
 /** A mutation that doesn't apply. `message` is shown to the coach. */
 export class MutationError extends Error {}
@@ -431,8 +433,11 @@ const FIELDS: { [N in MutationName]: readonly (keyof MutationArgs[N])[] } = {
 	'play.delete': ['id']
 };
 
-/** Applies one mutation, or throws MutationError with the reason it doesn't apply. */
-export function apply(state: State, mutation: MutationInput): State {
+/**
+ * Applies one mutation, or throws MutationError with the reason it doesn't apply.
+ * `scope` is the scope of the user making it (permissions.ts); null means full access.
+ */
+export function apply(state: State, mutation: MutationInput, scope: Scope | null = null): State {
 	const mutator = mutators[mutation.name] as Mutator<MutationName> | undefined;
 	if (!mutator) fail(`Unknown change type: ${mutation.name}`);
 
@@ -444,6 +449,7 @@ export function apply(state: State, mutation: MutationInput): State {
 		.sort();
 	if (unknown.length > 0) fail(`Unknown field: ${unknown[0]}`);
 
+	authorize(state, mutation, scope);
 	return mutator!(state, mutation.args);
 }
 

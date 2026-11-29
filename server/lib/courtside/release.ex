@@ -6,13 +6,13 @@ defmodule Courtside.Release do
 
       fly ssh console -C '/app/bin/courtside eval "Courtside.Release.create_organization(\\"Central High\\")"'
 
-  Devices are managed with `bin/device` (`rel/overlays/bin/device`), which calls the
-  device functions here.
+  Devices are managed with `bin/device` and people with `bin/user`
+  (`rel/overlays/bin/`), which call the functions here.
   """
 
   import Ecto.Query
 
-  alias Courtside.{Devices, Organizations, Repo}
+  alias Courtside.{Accounts, Devices, Organizations, Repo}
   alias Courtside.Schema.Organization
 
   @app :courtside
@@ -96,7 +96,133 @@ defmodule Courtside.Release do
     end)
   end
 
-  # The organization a device is created in: the one given, or the only one there is.
+  @doc """
+  Creates a user, invited: they can sign in for the next 7 days (`invite/1` restarts
+  them). With `org_admin`, they're an admin of the organization (the only one,
+  or `organization_id`): they can create programs and administer every program.
+  """
+  def create_user(email, name, org_admin \\ false, organization_id \\ nil) do
+    with_repo(fn ->
+      with {:ok, user} <- user_created(Accounts.create_user(email, name)),
+           :ok <- maybe_org_admin(user, org_admin, organization_id) do
+        Accounts.invited!(user)
+
+        IO.puts(
+          "Created #{user.name} <#{user.email}>#{if org_admin, do: ", organization admin"}."
+        )
+      else
+        {:error, message} -> fail(message)
+      end
+    end)
+  end
+
+  @doc """
+  Gives a user roles in a program, named by its id or its exact name. Roles: admin,
+  coach, games, practice.
+  """
+  def grant(email, program, roles) do
+    with_repo(fn ->
+      with %{} = user <- Accounts.get_user_by_email(email) || {:error, "No user #{email}."},
+           {:ok, program} <- find_program(program),
+           {:ok, roles} <- parse_roles(roles),
+           :ok <- grant_roles(user, program, roles) do
+        IO.puts("#{user.name} now has #{Enum.join(roles, ", ")} in #{program.name}.")
+      else
+        {:error, message} -> fail(message)
+      end
+    end)
+  end
+
+  @doc "Restarts a user's invite: they can sign in for the next 7 days."
+  def invite(email) do
+    with_repo(fn ->
+      case Accounts.get_user_by_email(email) do
+        nil ->
+          fail("No user #{email}.")
+
+        user ->
+          Accounts.invited!(user) && IO.puts("#{user.name} can sign in for the next 7 days.")
+      end
+    end)
+  end
+
+  @doc "Lists users, with their roles and whether they've signed in."
+  def list_users do
+    with_repo(fn ->
+      users = Accounts.list_users()
+      if users == [], do: IO.puts("No users.")
+
+      for %{user: u, org_admin: admin, roles: roles} <- users do
+        roles =
+          Enum.map_join(roles, "; ", fn {program, rs} -> "#{program}: #{Enum.join(rs, ", ")}" end)
+
+        admin = if admin, do: " [organization admin]", else: ""
+
+        status =
+          cond do
+            u.signed_in_at -> "signed in"
+            Accounts.can_sign_in?(u) -> "invited"
+            true -> "invite expired"
+          end
+
+        IO.puts("#{u.email}  #{u.name}#{admin}  (#{status})  #{roles}")
+      end
+    end)
+  end
+
+  defp user_created({:ok, user}), do: {:ok, user}
+
+  defp user_created({:error, changeset}) do
+    message =
+      Enum.map_join(changeset.errors, "; ", fn {field, {msg, _}} -> "#{field} #{msg}" end)
+
+    {:error, "Couldn't create the user: #{message}."}
+  end
+
+  defp maybe_org_admin(_user, false, _org), do: :ok
+
+  defp maybe_org_admin(user, true, organization_id) do
+    with {:ok, org} <- pick_organization(organization_id) do
+      Accounts.make_org_admin(user, org) |> organization_error(user)
+    end
+  end
+
+  defp find_program(program) do
+    by_id =
+      case Ecto.UUID.cast(program) do
+        {:ok, id} -> Repo.get(Courtside.Schema.Program, id)
+        :error -> nil
+      end
+
+    case by_id || Repo.all(from p in Courtside.Schema.Program, where: p.name == ^program) do
+      %Courtside.Schema.Program{} = p -> {:ok, p}
+      [p] -> {:ok, p}
+      [] -> {:error, "No program #{program}."}
+      _ -> {:error, "More than one program is named #{program}; use its id."}
+    end
+  end
+
+  defp parse_roles(roles) do
+    known = Enum.map(Accounts.roles(), &to_string/1)
+
+    case Enum.reject(roles, &(&1 in known)) do
+      [] when roles != [] -> {:ok, Enum.map(roles, &String.to_existing_atom/1)}
+      [] -> {:error, "Name at least one role: #{Enum.join(known, ", ")}."}
+      unknown -> {:error, "Unknown role #{hd(unknown)}; roles are #{Enum.join(known, ", ")}."}
+    end
+  end
+
+  defp grant_roles(user, program, roles) do
+    Accounts.grant(user, program.id, roles) |> organization_error(user)
+  end
+
+  defp organization_error(:ok, _user), do: :ok
+
+  defp organization_error({:error, :other_organization}, user),
+    do: {:error, "#{user.email} belongs to another organization."}
+
+  # The organization a device or an organization admin belongs to: the one given, or the
+  # only one there is.
   defp pick_organization(id) when id in [nil, ""] do
     case Repo.all(from o in Organization, select: o.id) do
       [org] -> {:ok, org}

@@ -121,6 +121,27 @@ up again, keeping any changes it hasn't synced. Give it a new link and they sync
 token unused for 365 days expires. With more than one organization, `create` takes the
 organization's id after the name. A failed command exits with status 1.
 
+## People
+
+Sign-in isn't live yet (docs/games-plan.md, "Phase 4: sign-in"), but people and their
+roles can be set up ahead of it, in a shell on the machine (`fly ssh console`):
+
+```sh
+/app/bin/user create ana@example.com "Ana Díaz" --org-admin   # can create programs, administers all
+/app/bin/user create maria@example.com "Maria O'Neil"
+/app/bin/user grant maria@example.com "Girls' basketball" coach games
+/app/bin/user list
+/app/bin/user invite maria@example.com   # another 7 days to sign in
+```
+
+Creating a user invites them: once sign-in is live, they can sign in for 7 days (until
+they first do). `invite` restarts the 7 days for someone who didn't sign in in time.
+
+Roles are per program and combine: `admin` (people and devices), `coach` (all the
+program's data), `games` (games and plays) and `practice` (drill runs and results). A
+program is named by its id or its exact name. Until launch, the pilot's devices have no
+user and keep full access.
+
 ## Deploying a change
 
 **Merging to main deploys.** CI (`.github/workflows/tests.yml`) runs the tests on every

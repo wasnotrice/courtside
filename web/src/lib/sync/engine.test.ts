@@ -692,3 +692,70 @@ describe('a phone set up as another device', () => {
 		expect(again.snapshot.clientId).toBe(first.snapshot.clientId);
 	});
 });
+
+describe('access from the server', () => {
+	const gamesOnly = (id = 'scope-1') => ({ id, org_admin: false, roles: { [PROGRAM]: ['games' as const] } });
+
+	it("keeps its roles from pull, and refuses a change they don't allow, even offline after a restart", async () => {
+		const server = new FakeServer();
+		server.scope = gamesOnly();
+		const store = new MemoryStore();
+		const transport = server.transport();
+		const first = await SyncEngine.open({ store, transport });
+		engines.push(first);
+		await first.sync();
+		first.stop();
+
+		transport.online = false;
+		const again = await SyncEngine.open({ store, transport });
+		engines.push(again);
+		expect(again.snapshot.scope).toEqual(gamesOnly());
+		expect(await again.mutate(player())).toEqual({ ok: false, reason: "Only a coach can change Girls' basketball." });
+		expect(again.snapshot.pending).toHaveLength(0);
+	});
+
+	it('pulls from scratch, keeping its queue, when its scope changes', async () => {
+		const server = new FakeServer();
+		server.scope = { id: 'scope-1', org_admin: false, roles: { [PROGRAM]: ['coach' as const] } };
+		const { engine, transport } = await device(server);
+		const cursors: number[] = [];
+		const pull = transport.pull.bind(transport);
+		transport.pull = (clientId, cursor) => {
+			cursors.push(cursor);
+			return pull(clientId, cursor);
+		};
+
+		transport.online = false;
+		await engine.mutate(player());
+		server.scope = { ...server.scope, id: 'scope-2' };
+		transport.online = true;
+		await engine.sync();
+
+		expect(cursors.at(-1)).toBe(0);
+		expect(engine.snapshot.pending).toHaveLength(0);
+		expect(engine.snapshot.scope?.roles).toEqual({ [PROGRAM]: ['coach'] });
+		expect(server.live().players.size).toBe(1);
+	});
+
+	it('a device without a user has full access', async () => {
+		const server = new FakeServer();
+		const { engine } = await device(server);
+		expect(engine.snapshot.scope).toBeNull();
+		expect(await engine.mutate(player())).toEqual({ ok: true });
+	});
+
+	it('an organization admin who creates a program can set it up at once, before any pull', async () => {
+		const server = new FakeServer();
+		server.scope = { id: 'scope-1', org_admin: true, roles: {} };
+		const { engine, transport } = await device(server);
+		transport.online = false;
+
+		const program = crypto.randomUUID();
+		expect(await engine.mutate({ name: 'program.put', args: { id: program, name: 'JV girls', sport: 'basketball' } })).toEqual({ ok: true });
+		expect(await engine.mutate({ name: 'team.put', args: { id: crypto.randomUUID(), program_id: program, name: 'JV' } })).toEqual({
+			ok: true
+		});
+		expect(engine.snapshot.skipped.size).toBe(0);
+	});
+});
+

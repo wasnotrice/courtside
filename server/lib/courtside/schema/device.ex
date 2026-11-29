@@ -10,6 +10,7 @@ defmodule Courtside.Schema.Device do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "devices" do
     field :organization_id, :binary_id
+    field :user_id, :binary_id
     field :name, :string
     field :token_hash, :binary, redact: true
     field :last_used_at, :utc_datetime

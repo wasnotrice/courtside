@@ -54,6 +54,16 @@ describe.each(stores)('%s', (_name, make) => {
 		expect((await store.enqueue(player())).id).toBe(2);
 	});
 
+	it("keeps the user's scope from the last pull", async () => {
+		const store = make();
+		expect((await store.load()).scope).toBeNull();
+		const scope = { id: 'scope-1', org_admin: false, roles: { [ana.program_id]: ['games' as const] } };
+		await store.applyPull(pull({ scope }));
+		expect((await store.load()).scope).toEqual(scope);
+		await store.applyPull(pull({ scope: null }));
+		expect((await store.load()).scope).toBeNull();
+	});
+
 	it('numbers mutations in order', async () => {
 		const store = make();
 		const a = await store.enqueue(player());
