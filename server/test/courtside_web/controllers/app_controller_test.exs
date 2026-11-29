@@ -10,6 +10,14 @@ defmodule CourtsideWeb.AppControllerTest do
     assert conn |> post("/api/nope", %{}) |> json_response(404)
   end
 
+  test "every file in web/static is served as a file" do
+    # Plug.Static serves only the names in static_paths; anything else gets the
+    # web app's index.html, so a file left off the list is served as HTML.
+    static = Path.expand("../../../../web/static", __DIR__)
+    missing = File.ls!(static) -- CourtsideWeb.static_paths()
+    assert missing == [], "add #{inspect(missing)} to CourtsideWeb.static_paths/0"
+  end
+
   test "any other path is a route of the web app", %{conn: conn} do
     # The web build isn't in priv/static in tests, so this is the not-built message.
     assert conn |> get("/games/123") |> response(404) =~ "isn't built"

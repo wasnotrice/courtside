@@ -19,7 +19,8 @@ defmodule CourtsideWeb do
 
   # The web build's top level (web/build, copied into priv/static for releases).
   # Everything else is a route of the web app, served index.html by AppController.
-  def static_paths, do: ~w(_app index.html service-worker.js favicon.svg robots.txt)
+  def static_paths,
+    do: ~w(_app index.html service-worker.js favicon.svg apple-touch-icon.png robots.txt)
 
   def router do
     quote do
