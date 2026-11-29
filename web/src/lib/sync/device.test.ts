@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { DexieDeviceStore, setUpDevice, tokenFrom, type DeviceInfo, type DeviceStore } from './device';
+import { DexieDeviceStore, requestCode, setUpDevice, signIn, tokenFrom, type DeviceInfo, type DeviceStore } from './device';
 import { HttpError } from './transport';
 
 class MemoryDeviceStore implements DeviceStore {
@@ -96,6 +96,50 @@ describe('setting up as another device', () => {
 		await setUpDevice('tok-a', fresh, lookUp('a'));
 		await setUpDevice('tok-a', fresh, lookUp('a'));
 		expect(await fresh.loadPrevious()).toBeNull();
+	});
+});
+
+describe('signing in by code', () => {
+	it("asks for a code, and explains when it can't", async () => {
+		const asked: string[] = [];
+		expect(await requestCode(' maria@example.com ', async (email) => void asked.push(email))).toEqual({ ok: true });
+		expect(asked).toEqual(['maria@example.com']);
+
+		expect(await requestCode('nope', async () => {})).toEqual({ ok: false, reason: expect.stringMatching(/email address/) });
+		expect(
+			await requestCode('maria@example.com', async () => {
+				throw new HttpError(503, "Email isn't set up yet.");
+			})
+		).toEqual({ ok: false, reason: expect.stringMatching(/isn't set up/) });
+		expect(
+			await requestCode('maria@example.com', async () => {
+				throw new TypeError('Failed to fetch');
+			})
+		).toEqual({ ok: false, reason: expect.stringMatching(/connection/) });
+	});
+
+	it('a good code stores the device, keeping the one it replaces until the switch settles', async () => {
+		const store = new MemoryDeviceStore();
+		await store.save({ id: 'pilot', token: 'old', organizationId: ORG, name: 'Pilot phone' });
+
+		const result = await signIn('maria@example.com', ' 123456 ', store, async (email, code) => {
+			expect([email, code]).toEqual(['maria@example.com', '123456']);
+			return { token: 'tok', device: { id: 'd1', name: "Maria's phone", organization_id: ORG } };
+		});
+
+		const device = { id: 'd1', token: 'tok', organizationId: ORG, name: "Maria's phone" };
+		expect(result).toEqual({ ok: true, device });
+		expect(await store.load()).toEqual(device);
+		expect((await store.loadPrevious())?.id).toBe('pilot');
+	});
+
+	it('a wrong code says so, and stores nothing', async () => {
+		const store = new MemoryDeviceStore();
+		const result = await signIn('maria@example.com', '000000', store, async () => {
+			throw new HttpError(401, "That code didn't work. Check it, or ask for a new one.");
+		});
+		expect(result).toEqual({ ok: false, reason: "That code didn't work. Check it, or ask for a new one." });
+		expect(await store.load()).toBeNull();
 	});
 });
 

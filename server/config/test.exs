@@ -20,6 +20,8 @@ config :courtside, CourtsideWeb.Endpoint,
 # Print only warnings and errors during test
 config :logger, level: :warning
 
+config :courtside, Courtside.Mailer, adapter: Swoosh.Adapters.Test
+
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime
 

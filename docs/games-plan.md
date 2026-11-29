@@ -812,8 +812,10 @@ Every merge to main deploys, so each step must be safe on its own:
    checks in mutators and pull, authors in the change log, `bin/user`. Pilot devices
    without a user keep full access. Done; what the phone does with roles is in
    `docs/sync-protocol.md`, "Users and roles".
-2. **Sign-in by code,** with Postmark. Needs Eric's Postmark account and DNS before it
-   merges.
+2. **Sign-in by code,** with Postmark. Done: the Sign in screen, `POST
+   /api/sign-in/code` and `/verify`. Without a Postmark key (`deploy.md`, "Email for
+   sign-in codes"), the server refuses to send codes instead of failing, so it merged
+   before Postmark was ready; the sender is a placeholder until the domain is chosen.
 3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
    Eric creates the coach's account with `bin/user` first.
 4. **Launch:** revoke the pilot's device tokens (`bin/device revoke`); devices without a

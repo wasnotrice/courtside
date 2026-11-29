@@ -40,6 +40,14 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Email (sign-in codes). Dev keeps messages in a local mailbox at /dev/mailbox;
+# config/test.exs and config/runtime.exs pick the test adapter and Postmark.
+config :courtside, Courtside.Mailer, adapter: Swoosh.Adapters.Local
+config :swoosh, :api_client, false
+
+# The sender. A placeholder until the sending domain is chosen (docs/deploy.md).
+config :courtside, :mail_from, {"Courtside", "courtside@example.com"}
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

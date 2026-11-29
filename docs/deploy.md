@@ -142,6 +142,31 @@ program's data), `games` (games and plays) and `practice` (drill runs and result
 program is named by its id or its exact name. Until launch, the pilot's devices have no
 user and keep full access.
 
+## Email for sign-in codes
+
+Users sign in with a six-digit code emailed through Postmark. Until it's set up, the
+server runs as usual but refuses to send codes ("Email isn't set up yet"), and no code
+is ever written to the logs. Set it up once:
+
+1. **A Postmark account and server.** Create an account at postmarkapp.com, then a
+   Server (its default "Transactional" stream is the one used). New accounts send only
+   to addresses on your own domain until Postmark approves them; request approval
+   before inviting anyone else.
+2. **Your sending domain.** In Sender Signatures, add your domain. Postmark shows two DNS
+   records to add where the domain's DNS is hosted: a DKIM `TXT` record and a
+   Return-Path `CNAME` (`pm-bounces`). Add both and wait for Postmark to verify them.
+3. **The secrets.** With the server's API token (Server → API Tokens) and an address on
+   that domain:
+
+   ```sh
+   fly secrets set --app courtside-app POSTMARK_API_KEY=<server API token> MAIL_FROM_ADDRESS=courtside@<your domain>
+   ```
+
+   Setting secrets restarts the machine. Until `MAIL_FROM_ADDRESS` is set, the sender
+   is the placeholder `courtside@example.com`, which Postmark refuses.
+4. **Check it:** create yourself a user (`/app/bin/user create`), open the app, sign
+   in with your email, and look for the code.
+
 ## Deploying a change
 
 **Merging to main deploys.** CI (`.github/workflows/tests.yml`) runs the tests on every

@@ -7,7 +7,7 @@
 // stored, and is kept with it, so later starts work offline.
 
 import Dexie, { type EntityTable } from 'dexie';
-import { isUnauthorized } from './transport';
+import { HttpError, isUnauthorized } from './transport';
 
 export interface DeviceInfo {
 	/** The device's id on the server; a new token means a new device. */
@@ -76,14 +76,80 @@ export async function setUpDevice(
 		return { ok: false, reason: "Couldn't check the link. Open it again with a connection." };
 	}
 
-	const device = { id: response.id, token, organizationId: response.organization_id, name: response.name };
+	const device = deviceInfo(token, response);
+	await storeDevice(store, device);
+	return { ok: true, device };
+}
+
+const deviceInfo = (token: string, d: DeviceResponse): DeviceInfo => ({
+	id: d.id,
+	token,
+	organizationId: d.organization_id,
+	name: d.name
+});
+
+/** What POST /api/sign-in/verify answers for a good code. */
+export interface SignInResponse {
+	token: string;
+	device: DeviceResponse;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+const OFFLINE = "Couldn't reach Courtside. Check your connection and try again.";
+
+/**
+ * Asks the server to email a sign-in code. It answers the same whether or not the
+ * address can sign in, so success only means "check your email".
+ */
+export async function requestCode(
+	email: string,
+	send: (email: string) => Promise<unknown>
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+	const address = email.trim();
+	if (!EMAIL.test(address)) return { ok: false, reason: 'Enter your email address.' };
+	try {
+		await send(address);
+		return { ok: true };
+	} catch (e) {
+		if (e instanceof HttpError && e.status === 503) {
+			return { ok: false, reason: "Signing in by email isn't set up yet. Ask an admin for a setup link." };
+		}
+		return { ok: false, reason: OFFLINE };
+	}
+}
+
+/**
+ * Trades an emailed code for a device token and stores it with its device and
+ * organization, as a setup link does: the device it replaces is kept until the switch
+ * is settled, so the queue isn't sent twice (SyncEngine, "switching devices").
+ */
+export async function signIn(
+	email: string,
+	code: string,
+	store: DeviceStore,
+	verify: (email: string, code: string) => Promise<SignInResponse>
+): Promise<SetUpResult> {
+	let response: SignInResponse;
+	try {
+		response = await verify(email.trim(), code.trim());
+	} catch (e) {
+		if (isUnauthorized(e)) return { ok: false, reason: (e as Error).message };
+		return { ok: false, reason: OFFLINE };
+	}
+
+	const device = deviceInfo(response.token, response.device);
+	await storeDevice(store, device);
+	return { ok: true, device };
+}
+
+/** Saves the device, keeping the one it replaces if that switch isn't settled yet. */
+async function storeDevice(store: DeviceStore, device: DeviceInfo) {
 	const replaced = await store.load();
 	// Keep the first device whose switch isn't settled: the queue's client id is its.
 	if (replaced && replaced.id !== device.id && !(await store.loadPrevious())) {
 		await store.savePrevious(replaced);
 	}
 	await store.save(device);
-	return { ok: true, device };
 }
 
 /** The device token in its own IndexedDB database, apart from any organization's data. */

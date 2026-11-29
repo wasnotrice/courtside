@@ -38,9 +38,11 @@ warning once. Vite serves HTTPS with a self-signed certificate
 there's no CORS to set up.
 
 The dev seed (`server/priv/repo/seeds.exs`) creates one organization with a
-girls' basketball program and a varsity team, and a dev device whose token is
-fixed. Set up a browser by opening https://localhost:5173/#token=dev-phone-token
-once. The organization comes from the device token; the server's address comes
+girls' basketball program and a varsity team, a dev user with every role
+(`dev@example.com`), and that user's device with a fixed token. Sign in as
+`dev@example.com`, with the code from the dev mailbox at
+http://localhost:4000/dev/mailbox, or skip that by opening
+https://localhost:5173/#token=dev-phone-token once. The organization comes from the device token; the server's address comes
 from `VITE_COURTSIDE_API` (empty means the page's own address).
 
 **Keep the dev server private.** Its device token is in this README, so anyone who
@@ -93,8 +95,9 @@ cd web && npm run test:e2e  # end to end, in real browsers (needs both dev serve
 
 The end-to-end tests (`web/e2e/`) drive phone-sized browsers against the dev servers:
 live entry going offline and back, a film correction reaching another phone, and
-restoring a game another phone deleted. They write to the dev database and delete the
-games they make (all named "E2E …"). Their phones use the dev seed's device token.
+restoring a game another phone deleted, and signing in with an emailed code (read from
+the dev mailbox). They write to the dev database and delete the games they make (all
+named "E2E …"). Their phones use the dev seed's device token.
 Before they run, `web/e2e/global-setup.ts` adds a season that includes today and two
 players on the first team's roster, if the dev database doesn't have them. CI runs
 them too (`.github/workflows/tests.yml`), with the runner's Chrome. The first time, run `npx playwright install

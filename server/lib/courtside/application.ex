@@ -12,6 +12,8 @@ defmodule Courtside.Application do
       Courtside.Repo,
       {DNSCluster, query: Application.get_env(:courtside, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Courtside.PubSub},
+      # Sign-in emails are sent in the background (Courtside.SignIn).
+      {Task.Supervisor, name: Courtside.MailTasks},
       # Start a worker by calling: Courtside.Worker.start_link(arg)
       # {Courtside.Worker, arg},
       # Start to serve requests, typically the last entry
