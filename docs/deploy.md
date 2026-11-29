@@ -123,12 +123,30 @@ organization's id after the name. A failed command exits with status 1.
 
 ## Deploying a change
 
-```sh
-fly deploy
-```
+**Merging to main deploys.** CI (`.github/workflows/tests.yml`) runs the tests on every
+push to main and, once they all pass, deploys with `flyctl deploy --remote-only
+--ha=false`, then checks `/api/health`. On boot the release runs any new migrations, so
+merging a migration runs it against the real data: review migrations as carefully as a
+manual deploy.
 
 The server is down for a few seconds while the machine restarts. Phones keep recording
 and sync when it's back.
+
+CI needs a deploy token for the app, once. This makes one scoped to `courtside-app` and
+stores it as the repository's `FLY_API_TOKEN` secret without printing it:
+
+```sh
+fly tokens create deploy --app courtside-app | gh secret set FLY_API_TOKEN --repo wasnotrice/courtside
+```
+
+To revoke it, `fly tokens list --app courtside-app` and `fly tokens revoke <id>`, then make
+a new one the same way.
+
+To deploy by hand, from an up-to-date main:
+
+```sh
+fly deploy
+```
 
 ## Watching it
 
