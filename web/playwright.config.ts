@@ -6,6 +6,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
 	testDir: 'e2e',
+	// Adds a season and a roster to the dev database if it has none.
+	globalSetup: './e2e/global-setup.ts',
+	forbidOnly: !!process.env.CI,
+	// In CI, an HTML report too, uploaded when a run fails.
+	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	// The tests share one organization's data, so they run one at a time.
 	workers: 1,
 	timeout: 60_000,

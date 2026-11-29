@@ -1,0 +1,137 @@
+# Runs the server, web and end-to-end tests on every pull request and on every push
+# to main. Versions match the Dockerfile's, so CI builds what the release builds.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run still in progress.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  OTP_VERSION: "29.0.2"
+  ELIXIR_VERSION: "1.20.2"
+  NODE_VERSION: "22.23.3"
+
+jobs:
+  server:
+    name: Server (mix test)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: server
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            server/deps
+            server/_build
+          key: mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('server/mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+
+      - run: mix deps.get
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      # The database is a SQLite file, so there's no service to start; the test
+      # alias creates and migrates it.
+      - run: mix test
+
+  web:
+    name: Web (npm test, svelte-check)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  e2e:
+    name: End to end (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            server/deps
+            server/_build
+          key: mix-dev-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-${{ hashFiles('server/mix.lock') }}
+          restore-keys: mix-dev-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ env.ELIXIR_VERSION }}-
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The dev servers, as in the README: Phoenix with the dev seed (its device
+      # token is what the tests' phones use), and Vite proxying /api and /socket to it.
+      - name: Start Phoenix
+        working-directory: server
+        run: |
+          mix setup
+          nohup mix phx.server > "$RUNNER_TEMP/phoenix.log" 2>&1 &
+          curl --silent --fail --retry 60 --retry-connrefused --retry-delay 1 http://localhost:4000/api/health
+
+      - name: Start Vite
+        working-directory: web
+        run: |
+          npm ci
+          nohup npm run dev > "$RUNNER_TEMP/vite.log" 2>&1 &
+          curl --silent --fail --insecure --retry 60 --retry-connrefused --retry-delay 1 --output /dev/null https://localhost:5173/
+
+      # GitHub's Ubuntu runners come with Google Chrome, so the tests use it
+      # (PLAYWRIGHT_CHANNEL, read by playwright.config.ts) instead of downloading
+      # Playwright's Chromium and installing its system libraries, the slowest part.
+      - name: Run the end-to-end tests
+        working-directory: web
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+        run: |
+          google-chrome --version
+          npm run test:e2e
+
+      - name: Keep the report and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+            ${{ runner.temp }}/phoenix.log
+            ${{ runner.temp }}/vite.log
+          retention-days: 14
