@@ -1,7 +1,7 @@
 # Courtside on Fly.io: one machine, always on, with the SQLite database on a volume
 # and Litestream streaming it to a Tigris bucket. Setup and deploys: docs/deploy.md.
 
-app = "courtside"
+app = "courtside-app"
 primary_region = "ord"
 # Gives Litestream time to push the last changes after Phoenix stops.
 kill_signal = "SIGTERM"
@@ -11,7 +11,7 @@ kill_timeout = "30s"
   dockerfile = "Dockerfile"
 
 [env]
-  PHX_HOST = "courtside.fly.dev"
+  PHX_HOST = "courtside-app.fly.dev"
   PORT = "8080"
   DATABASE_PATH = "/data/courtside.db"
 
