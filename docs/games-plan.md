@@ -14,8 +14,9 @@ Three phases, with two spikes between the first and second:
 (The headings below call these phase 1, the spikes, phase 2, phase 3 and phase 4.)
 
 **Status:** phase 1, the spikes and phase 2 are done, and so are device tokens (stage 1
-of "Hosting" below). Next is deploying and the pilot. Where what was
-built differs from the plan, the sections below say so.
+of "Hosting" below). Courtside is deployed, and the pilot with the coach and one scorer
+has been under way since 2026-11-29. Next is sign-in (stage 2) before anyone else uses
+it. Where what was built differs from the plan, the sections below say so.
 
 The terms used here are defined in [`GLOSSARY.md`](../GLOSSARY.md). The decision to
 scope data by organization is
@@ -582,6 +583,8 @@ The database decision is [ADR 0002](adr/0002-sqlite-and-litestream-on-one-fly-ma
    command is `bin/device create|list|revoke` (`deploy.md`), and a phone learns its
    organization from `GET /api/device` when it stores the token.
 4. Deploy, and pilot with the coach and one scorer at real practices and a game.
+   Under way since 2026-11-29, at https://courtside-app.fly.dev. Every merge to main
+   deploys once CI's tests pass (`deploy.md`, "Deploying a change").
 5. Sign-in, stage 2 below (the rest of phase 4), before anyone beyond the coach and
    the scorer uses it. Then phase 3 only if the pilot needs it: iOS clearing storage,
    the screen sleeping, or wanting an App Store app.
@@ -591,7 +594,8 @@ private. That relaxes phase 4's rule of no public server before sign-in: tokens 
 accounts are enough for a pilot with two trusted people, and not beyond.
 
 **Where it runs:**
-- **Fly.io, region `ord` (Chicago),** in Eric's own Fly organization (to confirm).
+- **Fly.io, region `ord` (Chicago),** in Eric's own Fly organization, as the app
+  `courtside-app` (`courtside` was taken).
 - **One machine, always on** (shared CPU, 512 MB). Phones retry, so a minute down for a
   deploy goes unnoticed, but a machine that stops when idle would delay the first sync
   after every wake-up.
@@ -602,7 +606,7 @@ accounts are enough for a pilot with two trusted people, and not beyond.
 - **One address for everything.** Phoenix serves the static web build from
   `priv/static`, so there's no CORS and the socket's origin is the page's own. The Tauri
   app adds `tauri://localhost` to the allowed origins later.
-- **A stable address: `<app>.fly.dev`,** which lasts as long as the app keeps its name.
+- **A stable address: `courtside-app.fly.dev`,** which lasts as long as the app keeps its name.
   A custom domain can come later. Phones keep their data per address, so a move means
   every phone syncs first, then switches; synced data is pulled again, and only
   unsynced changes would be stranded.

@@ -86,11 +86,12 @@ simulated phones, UI helpers), `npm run check` (types), `npm run test:e2e`.
 
 ## Next steps
 
-Getting the team on it: the "Hosting" section of `docs/games-plan.md`. The server
-runs on SQLite, the deploy config is written (`docs/deploy.md`) and device tokens are
-in; next is deploying and a pilot with the coach and one scorer. Then phase 4
-(accounts) and, if needed, phase 3 (Tauri). Nobody beyond those two uses it before
-phase 4.
+Getting the team on it: the "Hosting" section of `docs/games-plan.md`. Courtside is
+deployed at https://courtside-app.fly.dev (`docs/deploy.md`), and the pilot with the
+coach and one scorer has been under way since 2026-11-29. Production holds real data,
+and every merge to main deploys, so schema changes are real migrations from here on.
+Next is phase 4 (accounts) and, if the pilot needs it, phase 3 (Tauri). Nobody beyond
+those two uses it before phase 4.
 
 Known follow-ups, not urgent:
 - Several tabs open on one device: share state through a `BroadcastChannel` or a lock.
