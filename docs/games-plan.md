@@ -15,8 +15,9 @@ Three phases, with two spikes between the first and second:
 
 **Status:** phase 1, the spikes and phase 2 are done, and so are device tokens (stage 1
 of "Hosting" below). Courtside is deployed, and the pilot with the coach and one scorer
-has been under way since 2026-11-29. Next is sign-in (stage 2) before anyone else uses
-it. Where what was built differs from the plan, the sections below say so.
+has been under way since 2026-11-29. Next is sign-in (phase 4, specified 2026-11-29),
+then the Tauri app (phase 3), before anyone else uses it. Where what was built differs
+from the plan, the sections below say so.
 
 The terms used here are defined in [`GLOSSARY.md`](../GLOSSARY.md). The decision to
 scope data by organization is
@@ -634,14 +635,14 @@ token (phase 4, "Device tokens"); what changes is how a phone gets one.
 - **Revoking:** `courtside device revoke` deletes the row, which takes effect at once.
   A token unused for 365 days expires; it never expires mid-season.
 
-**Stage 2, phase 4: tokens issued by signing in.** Accounts (`phx.gen.auth`, sign-in by
-emailed link) and a role per program are added, and token rows gain a `user_id`. A
-person signs in on a phone and the server issues the token, instead of the coach
-running a command. Then pull filters by the user's programs, each mutator checks the
-user's role, rows record their author, and the coach manages devices in the app.
+**Stage 2, phase 4: tokens issued by signing in.** Accounts and roles are added, and
+token rows gain a `user_id`. A person signs in on a phone and the server issues the
+token, instead of Eric running a command. Then pull filters by the user's programs,
+each mutator checks the user's roles, and admins manage people and devices in the app.
 Everything from stage 1 stays: the table, the plug and socket checks, how the phone
-stores and sends the token, the 401 screen, and client ids bound to tokens. Pilot
-tokens are assigned to their users, or revoked so those phones sign in once.
+stores and sends the token, the 401 screen, and client ids bound to tokens. The pilot's
+tokens are revoked at launch, so those phones sign in once. The details, as decided on
+2026-11-29, are in "Phase 4: sign-in" below.
 
 **Why in this order:**
 - **Stage 1 isn't thrown away.** Phase 4 already chose device tokens over browser
@@ -687,10 +688,15 @@ static SvelteKit build. The steps depend on the spike's findings; the outline:
   queue lives in the app's own files rather than the web view's storage. It must pass
   the same store contract tests as Dexie and the memory store. Decide after the spike:
   IndexedDB inside a Tauri app may be durable enough.
-- **Signing and distribution** (Xcode, TestFlight) are on Eric's side; the sandbox can't
-  sign builds.
-- **Without sign-in, the app reaches the server over the tailnet,** with the Tailscale
-  app on the phone. A server outside the tailnet waits for phase 4.
+- **Signing and distribution** (Xcode, App Store Connect) are on Eric's side; the sandbox
+  can't sign builds. Eric doesn't want a public App Store listing yet, and TestFlight
+  builds expire after 90 days. The leading option is **unlisted App Store
+  distribution**: an App Store build reached only by a direct link, not searchable, with
+  builds that don't expire; it needs App Review once and a request to Apple. Decide at
+  the start of this phase.
+- **The app reaches the public server** (`courtside-app.fly.dev`) and signs in as in
+  phase 4. It comes after phase 4, before the pilot grows much: installing an app and
+  then signing in is the onboarding the home-screen web app can't give.
 
 From the spike:
 - **Safe areas:** `viewport-fit=cover` and `env(safe-area-inset-*)` padding; the header
@@ -708,69 +714,125 @@ From the spike:
 
 ## Phase 4: sign-in
 
-Required before any public deploy; it can run any time after phase 1. Phase 1's
-context, local database per organization and 401 handling make it additive.
+Decided with Eric on 2026-11-29, with the pilot under way. It replaces the earlier
+outline here: sign-in is by emailed code, not link; roles are four combinable ones, not
+coach and manager; and authors go in the change log, not on every row. Stage 1's device
+tokens stay as they are; signing in is how a phone gets one.
 
-### Accounts
+### Signing in
 
-- **`mix phx.gen.auth`** (Phoenix 1.8) for users: magic-link sign-in, optional
-  passwords, sudo mode for sensitive actions, and a table tracking every token.
-  "Sign in with Google" can follow, since many schools use Google accounts.
-- **Membership and roles:** a user belongs to an organization, with a role per program:
-  - **coach:** everything in the program;
-  - **manager:** records and edits games;
-  - maybe **read-only** for players and parents.
+- **An emailed code, typed into the app.** The phone asks for an email address, the
+  server emails a six-digit code, and the person types it in. A link would open Safari,
+  whose storage is apart from the home-screen app's (and later the Tauri app's), so it
+  would sign in the wrong place.
+- **Codes:** valid for 10 minutes, usable once, stored only as a hash, dead after 5
+  wrong tries, and at most 5 per email per hour. An email that can't sign in (never
+  invited, or an expired invite) gets the same "Check your email" answer, and nothing
+  is sent, so the form can't tell who has an account.
+- **A good code issues a device token** (stage 1's table, now with a `user_id`) for the
+  person's organization. The server names the device ("Maria's phone"); it can be
+  renamed later.
+- **Email goes through Postmark,** from an address on Eric's domain (a placeholder until
+  he picks it; `deploy.md` will have the DNS steps). In dev it goes to Phoenix's
+  `/dev/mailbox`, in tests to Swoosh's test adapter.
+- **Accounts come from `phx.gen.auth`,** adapted: sign-in by code only (no passwords or
+  links for now; "Sign in with Google" can follow), and device tokens in their own
+  context, so no account change signs a phone out mid-season.
 
-### Device tokens
+### People and roles
 
-`phx.gen.auth` has no API tokens. Phoenix's API authentication guide adds a 365-day
-bearer token, stored only as a hash in the same table and checked by a plug. Courtside
-follows that guide, with two changes:
+- **By invitation only.** An admin enters a name, an email and roles; the person (if
+  new) and their roles exist at once, and an email tells them how to get the app on the
+  home screen and sign in with that address. There's no invite link or token.
+- **An invite expires after 7 days** if the person hasn't signed in: asking for a code
+  then sends nothing. The People page shows "Invited, expires Dec 6" or "Invite
+  expired", with Resend, which emails again and restarts the 7 days. Roles stay in
+  place meanwhile. Once someone has signed in, removing their roles is the only way to
+  cut them off.
+- **Roles are per program and combinable:**
+  - **Admin:** invite people, change and remove their roles, see and revoke their
+    devices. No data permissions by itself.
+  - **Coach:** all the program's data: teams, players, roster, drills, games, practice.
+  - **Games:** games and plays (the scorer).
+  - **Practice:** drill runs and results.
 
-- **Its own `"device"` context.** The guide's tokens expire when the user's email
-  changes, and changing the password deletes every token. A manager's phone shouldn't
-  be signed out mid-season by an unrelated account change.
-- **One token per device, with a name and a last-used time.** Signing in names the
-  device ("Team iPad"). The coach sees a list of devices and can revoke any of them,
-  for example when a phone is lost. A token unused for 365 days expires; using it keeps
-  it alive.
+  Any role in a program lets a person read all of it.
+- **An organization admin** creates programs and is an admin of every program. Eric
+  makes the first with `bin/user`; whoever creates a program becomes its admin and
+  coach.
+- **Seasons are school-wide,** and only coaches create or change them. At the
+  school-year boundary, before a coach has started the new season, a Games or Practice
+  user is told "Ask a coach to start the 2027–28 season" instead of being refused at
+  sync. (A coach adding to the roster starts it, as now.)
+- **One organization per person for now,** checked when inviting. Memberships point at
+  programs, never at an organization column on users, and a device token belongs to one
+  organization, so allowing several later is mostly phone work (a token per
+  organization and a picker).
 
-**No refresh tokens.** The access-plus-refresh pair exists because self-contained tokens
-such as JWTs can't be revoked. These tokens are opaque and looked up in Postgres on
-every request. Every push and pull is a database transaction anyway, and deleting the
-row revokes the token at once. A refresh token would add failures an offline app has
-to avoid: it could expire while the phone is offline, two refreshes could race, and
-requests would fail while one is in progress.
+### Enforcement and sync
 
-### Enforcement
+- **The plug and socket from stage 1** now also load the token's user and their roles.
+  A device without a user keeps full access only until launch (below).
+- **Pull** returns the rows of the user's programs plus organization-wide rows
+  (seasons), and the user's roles. Each user has a **scope id** that changes whenever
+  their roles change; when the phone sees a new one, it starts its base over and pulls
+  from scratch, keeping its queue, as it does for a new data id. Otherwise a program
+  added to someone's access would never arrive, and a removed one would linger.
+- **Each mutator checks roles,** on the server and on the phone, against the shared
+  cases in `spec/mutations/`, so a refusal shows at once, even offline. A refused change
+  is a rejection with a reason ("You can't change the roster"); a missing or revoked
+  token is a 401.
+- **History** is readable for any row in a program the person can read. Reverting an
+  entry, like Undo, sends ordinary changes, so it needs the matching role.
+- **Who made each change** is recorded on the change log entry (its user), not on the
+  synced rows. The History panel shows it. Entries from before sign-in have none.
+- **Removing roles** changes the person's scope id. Removing their last role in the
+  organization also revokes all their devices there.
 
-- **Server:** a plug on `/api` reads `Authorization: Bearer …` and turns the token into
-  the context: user, organization, and the programs the user can use. The socket's
-  `connect` checks the same token, and joining `sync:<org_id>` checks the organization.
-- **Pull** filters by the user's programs.
-- **Each mutator** checks the program of the rows it touches against the context,
-  which phase 1 makes a check in one place. A refused change is a rejection with a
-  reason ("You can't change boys' basketball"); a missing or revoked token is a 401.
-- **Client IDs belong to a device token**, so one device can't push as another.
-- **Recording who made each change:** a nullable column on synced rows. Changes from
-  before sign-in have no author.
+### Screens
 
-### Phone
+- **Sign in** replaces "This phone isn't set up": email, then code. The setup-link
+  field stays behind "Have a setup link?", for `bin/device` tokens.
+- **Account:** the person's own devices, with revoke, so anyone can cut off a lost phone.
+- **People** (admins): the program's people and roles, invite, change, remove, resend.
+- **Devices** (admins): the devices of everyone in their programs, last used, revoke.
+- **Programs** (organization admins): create a program. Replaces today's setup screen,
+  where any phone can create one.
+- **Signing out** revokes the phone's token and deletes that organization's local data.
+  With changes waiting, it says how many and offers "Sync first"; signing out anyway is
+  a separate, red button. Not available offline.
+- `bin/user` (create a person, make an organization admin) and `bin/device create
+  <email> "<name>"` stay for Eric.
 
-- The token is stored on the device: IndexedDB on the web, the system keychain in
-  Tauri.
-- A 401 shows a "sign in again" screen while the queue waits, then syncs. Phase 1 tests
-  this.
-- Signing out deletes that organization's local database, after warning about
-  unsynced changes.
+### Order of work
+
+Every merge to main deploys, so each step must be safe on its own:
+
+1. **People, roles and enforcement:** users, roles, invites' data, scope ids, role
+   checks in mutators and pull, authors in the change log, `bin/user`. Pilot devices
+   without a user keep full access.
+2. **Sign-in by code,** with Postmark. Needs Eric's Postmark account and DNS before it
+   merges.
+3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
+   Eric creates the coach's account with `bin/user` first.
+4. **Launch:** revoke the pilot's device tokens (`bin/device revoke`); devices without a
+   user stop working. The two phones sign in once; stage 1's device switch keeps their
+   queues. Then sign-in is required, and the pilot can grow.
+
+Then phase 3 (Tauri), before the pilot grows much: installing an app and signing in is
+the onboarding that the home-screen web app can't give. Until then the home-screen
+experience gets no more work beyond the invite email's few lines.
 
 ---
 
 ## Later, and not blocked by this design
 
 - **Split scorer roles**, such as one phone for shots and one for everything else.
-  Plays support it; it needs a role per phone and a filtered live screen.
-- **Deploying** a server outside the tailnet, after phase 4. Deploys are Eric's.
+  Plays support it; it needs a narrower role than Games and a filtered live screen.
+- **A read-only role** for players and parents, once they need access, with decisions
+  about what they may see (other players' stats, for one).
+- **People in more than one organization:** a token per organization on the phone and a
+  picker (phase 4 keeps the schema ready for it).
 - **Other sports:** a sport module with its own stats, rules, box score and live screen.
 - **Sharing drills between programs**, head-to-head history and opponents as records.
 - Lineups, minutes, plus-minus, shot charts, individual opposing players, playing film
