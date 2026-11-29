@@ -34,6 +34,26 @@ describe.each(stores)('%s', (_name, make) => {
 		expect(first).toMatchObject({ cursor: 0, lastMutationId: 0, pending: [], rejections: [] });
 	});
 
+	it('records which device its client id belongs to, and can start a new client id keeping the queue', async () => {
+		const store = make();
+		const first = (await store.load()).clientId;
+		expect((await store.load()).deviceId).toBeNull();
+		await store.enqueue(player());
+		await store.applyPull(pull({ cursor: 7, last_mutation_id: 0 }, { players: [{ ...ana, deleted: false, version: 7 }] }));
+
+		await store.bindDevice('device-1', { newClient: false });
+		expect(await store.load()).toMatchObject({ clientId: first, deviceId: 'device-1' });
+
+		await store.bindDevice('device-2', { newClient: true });
+		const snap = await store.load();
+		expect(snap).toMatchObject({ deviceId: 'device-2', lastMutationId: 0, cursor: 7 });
+		expect(snap.clientId).not.toBe(first);
+		expect(snap.pending.map((m) => m.id)).toEqual([1]);
+		expect(snap.base.players.get(ana.id)).toEqual(ana);
+		// Numbering carries on, so mutation ids stay unique on this device.
+		expect((await store.enqueue(player())).id).toBe(2);
+	});
+
 	it('numbers mutations in order', async () => {
 		const store = make();
 		const a = await store.enqueue(player());

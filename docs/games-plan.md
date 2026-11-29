@@ -13,8 +13,8 @@ Three phases, with two spikes between the first and second:
 
 (The headings below call these phase 1, the spikes, phase 2, phase 3 and phase 4.)
 
-**Status:** phase 1, the spikes and phase 2 are done. Next is getting the team on it
-(see "Hosting" below), which moves the device-token part of phase 4 ahead of phase 3. Where what was
+**Status:** phase 1, the spikes and phase 2 are done, and so are device tokens (stage 1
+of "Hosting" below). Next is deploying and the pilot. Where what was
 built differs from the plan, the sections below say so.
 
 The terms used here are defined in [`GLOSSARY.md`](../GLOSSARY.md). The decision to
@@ -578,7 +578,9 @@ The database decision is [ADR 0002](adr/0002-sqlite-and-litestream-on-one-fly-ma
 1. The server on SQLite, behind `Courtside.Database`. Done.
 2. Deploy config: one release that serves the API, the socket and the web build. Done:
    [`deploy.md`](deploy.md).
-3. Device tokens, stage 1 below, so the server can be public.
+3. Device tokens, stage 1 below, so the server can be public. Done: the release
+   command is `bin/device create|list|revoke` (`deploy.md`), and a phone learns its
+   organization from `GET /api/device` when it stores the token.
 4. Deploy, and pilot with the coach and one scorer at real practices and a game.
 5. Sign-in, stage 2 below (the rest of phase 4), before anyone beyond the coach and
    the scorer uses it. Then phase 3 only if the pilot needs it: iOS clearing storage,

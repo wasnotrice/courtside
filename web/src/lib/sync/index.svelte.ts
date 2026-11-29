@@ -1,9 +1,10 @@
 // The UI's entry point to sync. Components read `sync.snapshot` (reactive) and
 // call the engine's methods; they never touch the store or transport.
 
+import { DexieDeviceStore, setUpDevice, tokenFrom, type DeviceInfo } from './device';
 import { DexieStore } from './dexie-store';
 import { SyncEngine, type SyncSnapshot } from './engine';
-import { HttpTransport, PhoenixPokes, type ServerConfig } from './transport';
+import { HttpTransport, lookUpDevice, PhoenixPokes, type ServerConfig } from './transport';
 import type { HistoryEntry } from './types';
 
 export type { MutateResult, Phase, SyncSnapshot } from './engine';
@@ -11,18 +12,59 @@ export type * from './types';
 export { resultKey } from './types';
 
 /**
- * Which server and organization to sync with. Until sign-in exists, these come
- * from the build: VITE_COURTSIDE_API (empty means this page's origin, which in
- * dev is Vite proxying to Phoenix) and VITE_COURTSIDE_ORG (defaults to the
- * organization in server/priv/repo/seeds.exs).
+ * The server, from the build: VITE_COURTSIDE_API. Empty means this page's origin,
+ * which in dev is Vite proxying to Phoenix. The organization comes from the
+ * device token.
  */
-export const server: ServerConfig = {
-	baseUrl: import.meta.env.VITE_COURTSIDE_API ?? '',
-	organizationId: import.meta.env.VITE_COURTSIDE_ORG ?? 'c0000000-0000-4000-8000-000000000001'
-};
+export const baseUrl: string = import.meta.env.VITE_COURTSIDE_API ?? '';
+
+const deviceStore = new DexieDeviceStore();
+
+export type Startup =
+	/** `notice`: why a setup link just opened didn't work, if one did. */
+	| { kind: 'ready'; sync: Sync; notice: string | null }
+	/** No token yet. `reason`: why a setup link didn't work, if one was opened. */
+	| { kind: 'setUp'; reason: string | null };
+
+/**
+ * Stores the token from a setup link in the address bar (`#token=…`), if there is
+ * one, and clears it from the address bar. Then opens sync for the stored device,
+ * or asks for a link if there's none.
+ */
+export async function start(): Promise<Startup> {
+	// A setup link opened in a tab already showing the app only changes the fragment,
+	// which doesn't reload the page: start over to take it.
+	window.addEventListener('hashchange', () => {
+		if (/[#&]token=/.test(location.hash)) location.reload();
+	});
+
+	let reason: string | null = null;
+	const hash = location.hash;
+	if (/[#&]token=/.test(hash)) {
+		history.replaceState(history.state, '', location.pathname + location.search);
+		reason = await enterLink(hash);
+	}
+
+	const device = await deviceStore.load();
+	if (!device) return { kind: 'setUp', reason };
+	return { kind: 'ready', sync: await openSync(device), notice: reason };
+}
+
+/**
+ * Sets up this phone from a pasted link or token. Returns why it didn't work, or
+ * null once the token is stored; reload then, to sync with it.
+ */
+export async function enterLink(text: string): Promise<string | null> {
+	const token = tokenFrom(text);
+	if (!token) return "That isn't a setup link. Paste the whole link the coach sent.";
+	const result = await setUpDevice(token, deviceStore, (t) => lookUpDevice(baseUrl, t));
+	return result.ok ? null : result.reason;
+}
 
 export interface Sync {
 	readonly engine: SyncEngine;
+	/** This phone's device: its name and organization. */
+	readonly device: DeviceInfo;
 	readonly snapshot: SyncSnapshot;
 	/**
 	 * Whether the browser agreed to keep local data even when the device runs
@@ -35,11 +77,21 @@ export interface Sync {
 	history(table: string, key: string): Promise<HistoryEntry[]>;
 }
 
-/** Opens local data and starts syncing. Call once, from the root layout. */
-export async function openSync(): Promise<Sync> {
+/** Opens the device's local data and starts syncing. Called once, by start(). */
+async function openSync(device: DeviceInfo): Promise<Sync> {
+	const server: ServerConfig = { baseUrl, token: device.token, organizationId: device.organizationId };
 	const transport = new HttpTransport(server);
+	const previous = await deviceStore.loadPrevious();
 	const engine = await SyncEngine.open({
 		store: new DexieStore(server.organizationId),
+		deviceId: device.id,
+		previousDevice: previous
+			? {
+					id: previous.id,
+					transport: new HttpTransport({ baseUrl, token: previous.token, organizationId: previous.organizationId }),
+					forget: () => deviceStore.savePrevious(null)
+				}
+			: undefined,
 		transport,
 		pokes: new PhoenixPokes(server)
 	});
@@ -52,6 +104,7 @@ export async function openSync(): Promise<Sync> {
 
 	return {
 		engine,
+		device,
 		get snapshot() {
 			return snapshot;
 		},

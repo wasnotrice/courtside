@@ -1,11 +1,11 @@
 // How the engine reaches the server: push/pull over HTTP, pokes over a
 // Phoenix channel. Both are interfaces so tests can supply fakes.
 //
-// A transport is bound to one organization and adds its id to every request.
-// Until sign-in exists the organization comes from configuration; after, from
-// the session.
+// A transport is bound to one device token, which it sends with every request
+// and socket connection. The server takes the organization from the token.
 
 import { Socket } from 'phoenix';
+import type { DeviceResponse } from './device';
 import type { HistoryEntry, PullResponse, PushRequest, PushResponse } from './types';
 
 export interface Transport {
@@ -31,9 +31,15 @@ export class HttpError extends Error {
 	}
 }
 
+/** The server refused the device token: missing, revoked or expired. */
+export const isUnauthorized = (e: unknown) => e instanceof HttpError && e.status === 401;
+
 export interface ServerConfig {
 	/** The API's origin, such as https://courtside.example. Empty means this page's origin. */
 	baseUrl: string;
+	/** The device token (see device.ts). */
+	token: string;
+	/** The token's organization: the socket topic to join. */
 	organizationId: string;
 }
 
@@ -48,34 +54,40 @@ export class HttpTransport implements Transport {
 		return this.request('/api/push', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ organization_id: this.server.organizationId, ...request })
+			body: JSON.stringify(request)
 		});
 	}
 
 	pull(clientId: string, cursor: number): Promise<PullResponse> {
-		const query = new URLSearchParams({
-			organization_id: this.server.organizationId,
-			client_id: clientId,
-			cursor: String(cursor)
-		});
+		const query = new URLSearchParams({ client_id: clientId, cursor: String(cursor) });
 		return this.request(`/api/pull?${query}`, { method: 'GET' });
 	}
 
 	/** A row's change log, newest first (GET /api/history). Needs a connection. */
 	history(table: string, key: string): Promise<{ entries: HistoryEntry[] }> {
-		const query = new URLSearchParams({ organization_id: this.server.organizationId, table, key });
+		const query = new URLSearchParams({ table, key });
 		return this.request(`/api/history?${query}`, { method: 'GET' });
 	}
 
-	private async request<T>(path: string, init: RequestInit): Promise<T> {
-		const response = await fetch(this.server.baseUrl + path, {
-			...init,
-			signal: AbortSignal.timeout(this.timeoutMs)
-		});
-		const body = await response.json().catch(() => ({}));
-		if (!response.ok) throw new HttpError(response.status, body.error ?? `HTTP ${response.status}`);
-		return body as T;
+	private request<T>(path: string, init: RequestInit): Promise<T> {
+		return request(this.server.baseUrl, this.server.token, path, init, this.timeoutMs);
 	}
+}
+
+/** The device a token belongs to (GET /api/device), to learn its organization. */
+export function lookUpDevice(baseUrl: string, token: string): Promise<DeviceResponse> {
+	return request(baseUrl, token, '/api/device', { method: 'GET' });
+}
+
+async function request<T>(baseUrl: string, token: string, path: string, init: RequestInit, timeoutMs = 10_000): Promise<T> {
+	const response = await fetch(baseUrl + path, {
+		...init,
+		headers: { ...init.headers, authorization: `Bearer ${token}` },
+		signal: AbortSignal.timeout(timeoutMs)
+	});
+	const body = await response.json().catch(() => ({}));
+	if (!response.ok) throw new HttpError(response.status, body.error ?? `HTTP ${response.status}`);
+	return body as T;
 }
 
 export class PhoenixPokes implements PokeSource {
@@ -83,7 +95,10 @@ export class PhoenixPokes implements PokeSource {
 
 	subscribe(onPoke: () => void): () => void {
 		// https://host -> wss://host/socket; empty -> /socket on this page's origin.
-		const socket = new Socket(this.server.baseUrl.replace(/^http/, 'ws') + '/socket');
+		// The token goes in the WebSocket's protocol header, not the URL, so it stays out of logs.
+		const socket = new Socket(this.server.baseUrl.replace(/^http/, 'ws') + '/socket', {
+			authToken: this.server.token
+		});
 		socket.connect();
 		const channel = socket.channel(`sync:${this.server.organizationId}`);
 		channel.on('poke', onPoke);

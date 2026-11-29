@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { server } from '$lib/sync/index.svelte';
 	import { getApp } from './context.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import Tabs from './Tabs.svelte';
@@ -47,7 +46,8 @@
 	</label>
 
 	<dl class="kv">
-		<dt>Organization</dt><dd>{server.organizationId}</dd>
+		<dt>Device</dt><dd>{app.sync.device.name}</dd>
+		<dt>Organization</dt><dd>{app.sync.device.organizationId}</dd>
 		<dt>Client id</dt><dd>{s.clientId}</dd>
 		<dt>Cursor</dt><dd>{s.cursor}</dd>
 		<dt>Data id</dt><dd>{s.dataId ?? 'not pulled yet'}</dd>

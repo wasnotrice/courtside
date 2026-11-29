@@ -2,18 +2,25 @@ defmodule CourtsideWeb.SyncControllerTest do
   use CourtsideWeb.ConnCase, async: true
 
   import Courtside.SyncHelpers
+  import Ecto.Query
 
   alias Courtside.Sync
 
   setup do
-    %{org: org!()}
+    org = org!()
+    %{org: org, conn: device_conn(org.org)}
+  end
+
+  # A conn carrying a new device token for `org`.
+  defp device_conn(org, name \\ "Coach's phone") do
+    {_, token} = Courtside.Devices.create!(org, name)
+    put_req_header(build_conn(), "authorization", "Bearer " <> token)
   end
 
   test "push then pull round-trips over JSON", %{conn: conn, org: org} do
     p = player(org)
 
     body = %{
-      organization_id: org.org,
       client_id: "phone",
       mutations: [
         %{id: 1, name: "player.put", args: p},
@@ -28,8 +35,8 @@ defmodule CourtsideWeb.SyncControllerTest do
              rejection
 
     pulled =
-      build_conn()
-      |> get(~p"/api/pull?organization_id=#{org.org}&client_id=phone&cursor=0")
+      conn
+      |> get(~p"/api/pull?client_id=phone&cursor=0")
       |> json_response(200)
 
     assert %{
@@ -48,52 +55,45 @@ defmodule CourtsideWeb.SyncControllerTest do
              pulled["changes"]
   end
 
-  test "cursor defaults to 0", %{conn: conn} do
+  test "cursor defaults to 0" do
     other = Courtside.Organizations.create!("Empty High")
 
     assert %{"cursor" => 0} =
-             conn
-             |> get(~p"/api/pull?organization_id=#{other.id}&client_id=phone")
+             device_conn(other.id)
+             |> get(~p"/api/pull?client_id=phone")
              |> json_response(200)
   end
 
-  test "rejects malformed requests", %{conn: conn, org: org} do
+  test "rejects malformed requests", %{conn: conn} do
     assert %{"error" => _} = conn |> post(~p"/api/push", %{mutations: []}) |> json_response(400)
 
     assert %{"error" => _} =
-             build_conn()
+             conn
              |> post(~p"/api/push", %{
-               organization_id: org.org,
                client_id: "phone",
                mutations: [%{id: "1", name: "player.put"}]
              })
              |> json_response(400)
 
     assert %{"error" => _} =
-             build_conn()
-             |> get(~p"/api/pull?organization_id=#{org.org}&client_id=phone&cursor=-1")
+             conn
+             |> get(~p"/api/pull?client_id=phone&cursor=-1")
              |> json_response(400)
 
-    assert %{"error" => _} =
-             build_conn() |> get(~p"/api/pull?client_id=phone") |> json_response(400)
+    assert %{"error" => _} = conn |> get(~p"/api/pull") |> json_response(400)
   end
 
   # HTTP errors, never rejections: the phone keeps its queue and retries.
   test "organization and size problems are HTTP errors", %{conn: conn, org: org} do
-    assert %{"error" => "Unknown organization."} =
-             conn
-             |> get(~p"/api/pull?organization_id=#{uuid()}&client_id=phone")
-             |> json_response(404)
-
-    build_conn()
-    |> post(~p"/api/push", %{organization_id: org.org, client_id: "phone", mutations: []})
+    conn
+    |> post(~p"/api/push", %{client_id: "phone", mutations: []})
     |> json_response(200)
 
     other = org!("Other High")
 
-    assert %{"error" => _} =
-             build_conn()
-             |> get(~p"/api/pull?organization_id=#{other.org}&client_id=phone")
+    assert %{"error" => "That client belongs to another organization."} =
+             device_conn(other.org)
+             |> get(~p"/api/pull?client_id=phone")
              |> json_response(403)
 
     too_many =
@@ -101,18 +101,14 @@ defmodule CourtsideWeb.SyncControllerTest do
           do: %{id: i, name: "player.put", args: player(org)}
 
     assert %{"error" => _} =
-             build_conn()
-             |> post(~p"/api/push", %{
-               organization_id: org.org,
-               client_id: "phone",
-               mutations: too_many
-             })
+             conn
+             |> post(~p"/api/push", %{client_id: "phone", mutations: too_many})
              |> json_response(413)
   end
 
-  test "allowed origins get CORS headers, others don't", %{org: org} do
+  test "allowed origins get CORS headers, others don't", %{conn: conn} do
     preflight =
-      build_conn()
+      conn
       |> put_req_header("origin", "tauri://localhost")
       |> options(~p"/api/push")
 
@@ -120,9 +116,9 @@ defmodule CourtsideWeb.SyncControllerTest do
     assert get_resp_header(preflight, "access-control-allow-origin") == ["tauri://localhost"]
 
     other =
-      build_conn()
+      conn
       |> put_req_header("origin", "https://evil.example")
-      |> get(~p"/api/pull?organization_id=#{org.org}&client_id=phone")
+      |> get(~p"/api/pull?client_id=phone")
 
     assert get_resp_header(other, "access-control-allow-origin") == []
   end
@@ -132,7 +128,6 @@ defmodule CourtsideWeb.SyncControllerTest do
 
     conn
     |> post(~p"/api/push", %{
-      organization_id: org.org,
       client_id: "phone",
       mutations: [
         %{id: 1, name: "player.put", args: p},
@@ -142,8 +137,8 @@ defmodule CourtsideWeb.SyncControllerTest do
     |> json_response(200)
 
     assert %{"entries" => [rename, _create]} =
-             build_conn()
-             |> get(~p"/api/history?organization_id=#{org.org}&table=players&key=#{p.id}")
+             conn
+             |> get(~p"/api/history?table=players&key=#{p.id}")
              |> json_response(200)
 
     assert %{
@@ -154,6 +149,86 @@ defmodule CourtsideWeb.SyncControllerTest do
              rename
 
     assert %{"error" => _} =
-             build_conn() |> get(~p"/api/history?table=players") |> json_response(400)
+             conn |> get(~p"/api/history?table=players") |> json_response(400)
+  end
+
+  describe "device tokens" do
+    test "push, pull, history and device need a valid token", %{org: org} do
+      {device, token} = Courtside.Devices.create!(org.org, "Lost phone")
+      :ok = Courtside.Devices.revoke(device.id)
+
+      for auth <- [nil, "Bearer nope", "Bearer " <> token, token] do
+        conn =
+          if auth, do: put_req_header(build_conn(), "authorization", auth), else: build_conn()
+
+        for conn <- [
+              post(conn, ~p"/api/push", %{client_id: "phone", mutations: []}),
+              get(conn, ~p"/api/pull?client_id=phone"),
+              get(conn, ~p"/api/history?table=players&key=x"),
+              get(conn, ~p"/api/device")
+            ] do
+          assert %{"error" => "This phone isn't set up."} = json_response(conn, 401)
+        end
+      end
+
+      assert build_conn() |> get(~p"/api/health") |> response(200)
+    end
+
+    test "the device endpoint names the token's device and organization", %{org: org} do
+      {device, token} = Courtside.Devices.create!(org.org, "Scorer's iPhone")
+      id = device.id
+      org_id = org.org
+
+      assert %{"id" => ^id, "name" => "Scorer's iPhone", "organization_id" => ^org_id} =
+               build_conn()
+               |> put_req_header("authorization", "Bearer " <> token)
+               |> get(~p"/api/device")
+               |> json_response(200)
+    end
+
+    test "a client id belongs to the device that first pushed with it, until that device is revoked",
+         %{org: org} do
+      {first, token} = Courtside.Devices.create!(org.org, "Old phone")
+      first_conn = put_req_header(build_conn(), "authorization", "Bearer " <> token)
+      second_conn = device_conn(org.org, "New phone")
+      push = %{client_id: "phone", mutations: [%{id: 1, name: "player.put", args: player(org)}]}
+
+      first_conn |> post(~p"/api/push", push) |> json_response(200)
+
+      assert %{"error" => "That client belongs to another device."} =
+               second_conn |> post(~p"/api/push", push) |> json_response(403)
+
+      assert %{"error" => "That client belongs to another device."} =
+               second_conn |> get(~p"/api/pull?client_id=phone") |> json_response(403)
+
+      :ok = Courtside.Devices.revoke(first.id)
+
+      assert %{"last_mutation_id" => 1} =
+               second_conn |> get(~p"/api/pull?client_id=phone") |> json_response(200)
+
+      assert %{"last_mutation_id" => 1} =
+               second_conn |> post(~p"/api/push", push) |> json_response(200)
+    end
+
+    test "an expired device's client id goes to the next device, like a revoked one's",
+         %{org: org} do
+      {old, token} = Courtside.Devices.create!(org.org, "Old phone")
+      old_conn = put_req_header(build_conn(), "authorization", "Bearer " <> token)
+      push = %{client_id: "phone", mutations: [%{id: 1, name: "player.put", args: player(org)}]}
+      old_conn |> post(~p"/api/push", push) |> json_response(200)
+
+      # The old token goes unused for over a year.
+      long_ago = DateTime.add(DateTime.utc_now(:second), -366, :day)
+
+      Courtside.Repo.update_all(
+        from(d in Courtside.Schema.Device, where: d.id == ^old.id),
+        set: [last_used_at: long_ago]
+      )
+
+      assert %{"last_mutation_id" => 1} =
+               device_conn(org.org, "Same phone, new token")
+               |> get(~p"/api/pull?client_id=phone")
+               |> json_response(200)
+    end
   end
 end

@@ -84,7 +84,9 @@ defmodule Courtside.SharedMutationCasesTest do
         do: insert!(schema, row, org)
 
     mutation = Map.put(c["mutation"], "id", 1)
-    {:ok, %{rejections: rejections}} = Sync.push(org, Ecto.UUID.generate(), [mutation])
+
+    {:ok, %{rejections: rejections}} =
+      Sync.push(org, Ecto.UUID.generate(), [mutation], Courtside.SyncHelpers.device!(org))
 
     case c["expect"] do
       %{"rejected" => message} ->

@@ -125,7 +125,9 @@ defmodule Courtside.SyncTest do
       mutations =
         specs |> Enum.with_index(1) |> Enum.map(fn {{n, a}, i} -> mutation(i, n, a) end)
 
-      assert {:error, :too_many_mutations} = Sync.push(org.org, @client, mutations)
+      assert {:error, :too_many_mutations} =
+               Sync.push(org.org, @client, mutations, device!(org.org))
+
       assert Repo.aggregate(Player, :count) == 0
     end
   end
@@ -175,15 +177,20 @@ defmodule Courtside.SyncTest do
       push!(org.org, @client, [{"player.put", player(org)}])
 
       assert {:error, :wrong_organization} =
-               Sync.push(other.org, @client, [mutation(2, "player.put", player(other))])
+               Sync.push(
+                 other.org,
+                 @client,
+                 [mutation(2, "player.put", player(other))],
+                 device!(other.org)
+               )
 
-      assert {:error, :wrong_organization} = Sync.pull(other.org, @client, 0)
+      assert {:error, :wrong_organization} = Sync.pull(other.org, @client, 0, device!(other.org))
     end
 
     test "an unknown organization is refused" do
-      assert {:error, :unknown_organization} = Sync.push(uuid(), @client, [])
-      assert {:error, :unknown_organization} = Sync.pull(uuid(), @client, 0)
-      assert {:error, :unknown_organization} = Sync.pull("not-a-uuid", @client, 0)
+      assert {:error, :unknown_organization} = Sync.push(uuid(), @client, [], uuid())
+      assert {:error, :unknown_organization} = Sync.pull(uuid(), @client, 0, uuid())
+      assert {:error, :unknown_organization} = Sync.pull("not-a-uuid", @client, 0, uuid())
     end
   end
 

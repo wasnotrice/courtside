@@ -142,3 +142,12 @@ Taking back the latest change made on this screen, on this phone.
 Every change to one row, by any phone, kept on the server. Any edit in it can be
 reverted.
 _Avoid_: Audit log
+
+**Device**:
+A phone allowed to sync with one organization, named by the coach ("Scorer iPhone").
+It proves who it is with its device token, which comes in a setup link.
+_Avoid_: User, account (those come with sign-in)
+
+**Setup link**:
+The link that gives a phone its device token, `https://<app>/#token=…`.
+_Avoid_: Invite, login link

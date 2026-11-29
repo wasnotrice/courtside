@@ -10,12 +10,16 @@
 	import PracticeView from './PracticeView.svelte';
 	import ProgramSetup from './ProgramSetup.svelte';
 	import RosterView from './RosterView.svelte';
+	import SetUpPhone from './SetUpPhone.svelte';
 	import SyncInspector from './SyncInspector.svelte';
 
-	let { sync }: { sync: Sync } = $props();
+	/** `notice`: why a setup link opened at startup didn't work. */
+	let { sync, notice = null }: { sync: Sync; notice?: string | null } = $props();
 
 	// svelte-ignore state_referenced_locally
 	const app = setApp(new AppState(sync));
+	// svelte-ignore state_referenced_locally
+	if (notice) app.showToast(notice);
 
 	// A run deleted elsewhere (or rejected) closes its entry screen.
 	$effect(() => {
@@ -28,7 +32,10 @@
 </script>
 
 <div class="wrap-app">
-	{#if !app.program && app.tab !== 'sync'}
+	{#if app.sync.snapshot.phase === 'notSetUp' && app.tab !== 'sync'}
+		<!-- The server refused this phone's token: revoked, or expired. -->
+		<SetUpPhone waiting={app.sync.snapshot.pending.length} />
+	{:else if !app.program && app.tab !== 'sync'}
 		<ProgramSetup />
 	{:else if app.tab === 'today' && app.runId && app.view.runs.has(app.runId)}
 		{#key app.runId}

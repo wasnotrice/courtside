@@ -3,38 +3,49 @@ defmodule CourtsideWeb.SyncController do
 
   alias Courtside.Sync
 
-  def push(conn, %{"organization_id" => org, "client_id" => client_id, "mutations" => mutations})
-      when is_binary(org) and is_binary(client_id) and is_list(mutations) do
+  # Every action runs behind CourtsideWeb.Plugs.DeviceAuth and works in the device's
+  # organization; the request doesn't name one.
+
+  def push(%{assigns: %{device: device}} = conn, %{
+        "client_id" => client_id,
+        "mutations" => mutations
+      })
+      when is_binary(client_id) and is_list(mutations) do
     if Enum.all?(mutations, &valid_mutation?/1) do
-      respond(conn, Sync.push(org, client_id, mutations))
+      respond(conn, Sync.push(device.organization_id, client_id, mutations, device.id))
     else
       bad_request(conn, "Each mutation needs an integer id, a name and an args object.")
     end
   end
 
   def push(conn, _params),
-    do: bad_request(conn, "Send organization_id, client_id and a list of mutations.")
+    do: bad_request(conn, "Send client_id and a list of mutations.")
 
-  def pull(conn, %{"organization_id" => org, "client_id" => client_id} = params)
-      when is_binary(org) and is_binary(client_id) do
+  def pull(%{assigns: %{device: device}} = conn, %{"client_id" => client_id} = params)
+      when is_binary(client_id) do
     case Integer.parse(Map.get(params, "cursor", "0")) do
-      {cursor, ""} when cursor >= 0 -> respond(conn, Sync.pull(org, client_id, cursor))
-      _ -> bad_request(conn, "cursor must be a non-negative integer.")
+      {cursor, ""} when cursor >= 0 ->
+        respond(conn, Sync.pull(device.organization_id, client_id, cursor, device.id))
+
+      _ ->
+        bad_request(conn, "cursor must be a non-negative integer.")
     end
   end
 
-  def pull(conn, _params), do: bad_request(conn, "Send organization_id and client_id.")
+  def pull(conn, _params), do: bad_request(conn, "Send client_id.")
 
   # A row's change log, newest first. Read online; never part of sync.
-  def history(conn, %{"organization_id" => org, "table" => table, "key" => key})
-      when is_binary(org) and is_binary(table) and is_binary(key) do
+  def history(%{assigns: %{device: device}} = conn, %{"table" => table, "key" => key})
+      when is_binary(table) and is_binary(key) do
     respond(
       conn,
-      with({:ok, entries} <- Sync.history(org, table, key), do: {:ok, %{entries: entries}})
+      with {:ok, entries} <- Sync.history(device.organization_id, table, key) do
+        {:ok, %{entries: entries}}
+      end
     )
   end
 
-  def history(conn, _params), do: bad_request(conn, "Send organization_id, table and key.")
+  def history(conn, _params), do: bad_request(conn, "Send table and key.")
 
   # These are HTTP errors, never rejections: the client keeps its queue and retries.
   defp respond(conn, {:ok, result}), do: json(conn, result)
@@ -44,6 +55,9 @@ defmodule CourtsideWeb.SyncController do
 
   defp respond(conn, {:error, :wrong_organization}),
     do: error(conn, :forbidden, "That client belongs to another organization.")
+
+  defp respond(conn, {:error, :wrong_device}),
+    do: error(conn, :forbidden, "That client belongs to another device.")
 
   defp respond(conn, {:error, :too_many_mutations}),
     do:

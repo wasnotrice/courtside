@@ -21,7 +21,7 @@ import {
 } from './types';
 
 interface Meta {
-	key: 'client_id' | 'cursor' | 'data_id' | 'last_mutation_id' | 'next_mutation_id';
+	key: 'client_id' | 'device_id' | 'cursor' | 'data_id' | 'last_mutation_id' | 'next_mutation_id';
 	value: string | number;
 }
 
@@ -110,6 +110,7 @@ export class DexieStore implements LocalStore {
 
 			return {
 				clientId,
+				deviceId: (await this.meta<string>('device_id')) ?? null,
 				cursor: (await this.meta<number>('cursor')) ?? 0,
 				dataId: (await this.meta<string>('data_id')) ?? null,
 				lastMutationId: (await this.meta<number>('last_mutation_id')) ?? 0,
@@ -165,6 +166,14 @@ export class DexieStore implements LocalStore {
 	async reset(): Promise<void> {
 		const db = this.db;
 		await db.transaction('rw', db.tables, () => Promise.all(db.tables.map((t) => t.clear())));
+	}
+
+	async bindDevice(deviceId: string, { newClient }: { newClient: boolean }): Promise<void> {
+		const rows: Meta[] = [{ key: 'device_id', value: deviceId }];
+		if (newClient) {
+			rows.push({ key: 'client_id', value: newClientId() }, { key: 'last_mutation_id', value: 0 });
+		}
+		await this.db.meta.bulkPut(rows);
 	}
 
 	private async putRejections(rejections: Rejection[]) {

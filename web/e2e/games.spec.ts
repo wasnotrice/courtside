@@ -15,7 +15,8 @@ async function phone(browser: Browser): Promise<Page> {
 		ignoreHTTPSErrors: true
 	});
 	const page = await context.newPage();
-	await page.goto('/');
+	// The dev seed's device (server/priv/repo/seeds.exs).
+	await page.goto('/#token=dev-phone-token');
 	await expect(page.getByText('All saved')).toBeVisible();
 	return page;
 }
