@@ -15,67 +15,111 @@ are in the "Hosting" section of [`games-plan.md`](games-plan.md) and
   trust cursors that may be ahead of the restored data.
 
 **Only the coach and one trusted scorer, for now.** A deploy is public at
-`courtside.fly.dev`, and device tokens keep strangers out, but any valid token can read
+`courtside-app.fly.dev`, and device tokens keep strangers out, but any valid token can read
 and change everything in the organization, students' names included. Sign-in (phase 4
 in the plan) comes before anyone else uses it.
 
 ## First deploy
 
-Run these from the repository root, in your own Fly organization. If the name
-`courtside` is taken, pick another and change `app` and `PHX_HOST` in `fly.toml`.
+Run these from the repository root, in your own Fly organization. The app is
+`courtside-app` (`courtside` was taken). To use another name, change `app` and
+`PHX_HOST` in `fly.toml` and the names below; Tigris bucket names are global too.
 
 ```sh
-fly apps create courtside --org personal
-fly volumes create courtside_data --app courtside --region ord --size 1
-fly storage create --app courtside --name courtside-backups   # sets BUCKET_NAME and AWS_* secrets
-fly secrets set --app courtside SECRET_KEY_BASE="$(openssl rand -base64 48)"
+fly apps create courtside-app --org personal
+fly volumes create courtside_data --app courtside-app --region ord --size 1
+fly storage create --app courtside-app --name courtside-app-backups   # sets BUCKET_NAME and AWS_* secrets
+fly secrets set --app courtside-app SECRET_KEY_BASE="$(openssl rand -base64 48)"
 fly deploy --ha=false
 ```
 
 `--ha=false` matters: by default Fly starts two machines, and SQLite allows only one.
 
-Then create the school. Programs, teams, seasons and the roster are set up in the app.
+`fly volumes create` warns that a volume is pinned to one physical host and suggests
+two or more per application. Answer yes (or pass `--yes`): a second volume would need a
+second machine, which SQLite can't share. Litestream's backup is what covers losing that
+host. A new volume and a redeploy restore the data (see "Backups and restoring"), with
+the app down meanwhile, while phones keep recording offline.
+
+Check it's up. `fly logs` should show Litestream finding no backup and starting fresh,
+then the migrations, then Phoenix.
 
 ```sh
-fly ssh console -C '/app/bin/courtside eval "Courtside.Release.create_organization(\"Central High\")"'
+curl https://courtside-app.fly.dev/api/health    # ok
 ```
+
+Then create the school, in a shell on the machine. Programs, teams, seasons and the
+roster are set up in the app.
+
+```sh
+fly ssh console
+# then, on the machine:
+/app/bin/courtside eval 'Courtside.Release.create_organization("Central High")'
+```
+
+Commands with arguments are easiest in that shell: `fly ssh console -C` takes one
+string, and nested quotes in it are fragile.
+
+**Check the backup works** before relying on it: restore it to a scratch file, in a
+shell on the machine (`fly ssh console`).
+
+```sh
+litestream restore -config /app/litestream.yml -o /tmp/check.db /data/courtside.db; echo "exit $?"
+ls -l /tmp/check.db /data/courtside.db
+litestream ltx -config /app/litestream.yml /data/courtside.db
+rm /tmp/check.db
+```
+
+A successful restore prints nothing, so look for `exit 0` and a restored file about the
+size of the live one. A missing backup or bad credentials print `Error: …` and exit 1.
+`ltx` lists the backup files in the bucket, the newest written within seconds of the
+last change.
 
 Then set up each phone, below.
 
 ## Setting up phones
 
-Each phone gets its own device token. Create one, named so you'll recognize it:
+Each phone gets its own device token. Create one in a shell on the machine
+(`fly ssh console`), named for the person and the phone, so you can find it in the list
+when one needs revoking:
 
 ```sh
-fly ssh console -C '/app/bin/device create "Scorer iPhone"'
+/app/bin/device create "Maria's iPhone"
 ```
 
-It prints a link, `https://courtside.fly.dev/#token=…`, once; the server keeps only a
+It prints a link, `https://courtside-app.fly.dev/#token=…`, once; the server keeps only a
 hash. Send it privately: anyone with the link can use Courtside as that phone.
 
-On the phone, open `https://courtside.fly.dev`, add it to the home screen, and open it
-from there. It says "This phone isn't set up": paste the link and tap **Set up this
-phone**. (On an iPhone the home-screen app keeps its own storage, apart from Safari's,
-so opening the link in Safari would set up Safari, not the app.) On a phone that uses
-the browser itself, opening the link does it.
+**Use Courtside from the home screen, not a browser tab.** Safari erases a site's
+stored data, the token and any unsynced changes included, after 7 days of browsing
+without a visit; home-screen apps are exempt, are likelier to get storage that's kept
+when the phone is low on space (the Sync tab's "Storage" line says), and open full
+screen with no signal.
+
+On an **iPhone**:
+
+1. Open `https://courtside-app.fly.dev` in Safari.
+2. Share → **Add to Home Screen**, then open Courtside from the home screen.
+3. It says "This phone isn't set up". Paste the link and tap **Set up this phone**. The
+   status pill turns to "All saved".
+
+The home-screen app keeps its own storage, apart from Safari's, so opening the link in
+Safari sets up Safari, not the app. A phone already set up in Safari can switch: check
+Safari says "All saved", then add Courtside to the home screen and paste the same link
+there (a link works more than once). From then on use only the home-screen app.
+
+On **Android**, open the link in Chrome, then **Install app** (or Add to home screen)
+from Chrome's menu. The installed app shares Chrome's storage, so it stays set up.
 
 ```sh
-fly ssh console -C '/app/bin/device list'              # names, ids, last used
-fly ssh console -C '/app/bin/device revoke <device id>'
+/app/bin/device list                 # names, ids, last used
+/app/bin/device revoke <device id>
 ```
 
 Revoking takes effect at once: the phone's next sync is refused and it asks to be set
 up again, keeping any changes it hasn't synced. Give it a new link and they sync. A
 token unused for 365 days expires. With more than one organization, `create` takes the
-organization's id after the name.
-
-**Check the backup works** before relying on it: restore it to a scratch file on the
-machine and check that the file is there.
-
-```sh
-fly ssh console -C 'litestream restore -config /app/litestream.yml -o /tmp/check.db /data/courtside.db'
-fly ssh console -C 'ls -l /tmp/check.db'
-```
+organization's id after the name. A failed command exits with status 1.
 
 ## Deploying a change
 
@@ -96,6 +140,10 @@ fly logs          # Phoenix and Litestream both log here
 `/api/health` answers when the server is up and can reach its database. Fly checks it
 every 30 seconds.
 
+On a brand-new or just-restored database, one `Exqlite.Connection … database is
+locked` error at boot is expected: the connection pool opens several connections to
+the new file at once, and one retries. It's not a problem unless it repeats.
+
 ## Backups and restoring
 
 There are two layers:
@@ -112,7 +160,7 @@ everything again, so anything they had synced but the restore lacks disappears f
 too.
 
 ```sh
-fly volumes create courtside_data --app courtside --region ord --size 1
+fly volumes create courtside_data --app courtside-app --region ord --size 1
 fly machine destroy <old machine id> --force    # the one attached to the old volume
 fly deploy --ha=false
 ```
