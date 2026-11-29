@@ -111,16 +111,17 @@ defmodule Courtside.Sync do
   defp push_in_transaction(org, client_id, device_id, mutations) do
     with {:ok, version} <- bump_version(org),
          {:ok, last} <- lock_client(org, client_id, device_id) do
-      ctx = %{organization_id: org, version: version}
+      {user_id, scope} = actor(device_id, org)
+      ctx = %{organization_id: org, version: version, user_id: user_id, scope: scope}
       mutations = Enum.sort_by(mutations, & &1["id"])
 
-      last =
-        Enum.reduce(mutations, last, fn m, last ->
+      {last, _ctx} =
+        Enum.reduce(mutations, {last, ctx}, fn m, {last, ctx} ->
           if m["id"] <= last do
-            last
+            {last, ctx}
           else
             apply_mutation(client_id, m, ctx)
-            m["id"]
+            {m["id"], rescope(ctx, m)}
           end
         end)
 
@@ -171,14 +172,18 @@ defmodule Courtside.Sync do
         )
         |> Repo.all()
 
+      {_user_id, scope} = actor(device_id, org)
+      readable = readable_programs(scope)
+
       %{
         cursor: meta.version,
         data_id: meta.data_id,
+        scope: wire_scope(scope),
         last_mutation_id: if(client, do: client.last, else: 0),
         rejections: rejections,
         changes:
           Map.new(@tables, fn {name, schema, fields} ->
-            {name, changed(schema, fields, org, cursor)}
+            {name, changed(name, schema, fields, org, cursor, readable)}
           end)
       }
     else
@@ -244,6 +249,31 @@ defmodule Courtside.Sync do
         error
     end
   end
+
+  # Who the device acts as: its user and their scope in the organization, or no user and
+  # no scope, meaning full access (a device from before sign-in; see Courtside.Accounts).
+  defp actor(device_id, org) do
+    case Repo.one(
+           from d in Courtside.Schema.Device,
+             join: u in Courtside.Schema.User,
+             on: u.id == d.user_id,
+             where: d.id == ^device_id,
+             select: u
+         ) do
+      nil -> {nil, nil}
+      user -> {user.id, Courtside.Accounts.scope(user, org)}
+    end
+  end
+
+  # Creating a program grants its creator roles there, which the rest of the push needs.
+  defp rescope(%{user_id: user_id, scope: %{}} = ctx, %{"name" => "program.put"}) do
+    %{
+      ctx
+      | scope: Courtside.Accounts.scope(%Courtside.Schema.User{id: user_id}, ctx.organization_id)
+    }
+  end
+
+  defp rescope(ctx, _mutation), do: ctx
 
   defp client_query(client_id) do
     from c in Client,
@@ -317,6 +347,7 @@ defmodule Courtside.Sync do
         organization_id: ctx.organization_id,
         version: ctx.version,
         client_id: client_id,
+        user_id: ctx[:user_id],
         mutation_id: id,
         name: name,
         args: if(is_map(args), do: args, else: %{"value" => args}),
@@ -362,17 +393,22 @@ defmodule Courtside.Sync do
   @doc """
   The change log for one row (`table` and `key` as pull names them), newest first:
   who changed what, when, and each field's value before and after. Refused changes
-  that named the row are included.
+  that named the row are included. `by` is the user who made each change (nil for a
+  device without a user). The row must be in a program `device_id`'s user can read.
   """
-  @spec history(String.t(), String.t(), String.t(), pos_integer()) ::
-          {:ok, [map()]} | {:error, :unknown_organization}
-  def history(organization_id, table, key, limit \\ 100) do
+  @spec history(String.t(), String.t(), String.t(), String.t(), pos_integer()) ::
+          {:ok, [map()]} | {:error, :unknown_organization | :forbidden}
+  def history(organization_id, table, key, device_id, limit \\ 100) do
     with {:ok, org} <- cast_org(organization_id),
          true <-
            Repo.exists?(from v in OrgVersion, where: v.organization_id == ^org) ||
-             {:error, :unknown_organization} do
+             {:error, :unknown_organization},
+         {_user_id, scope} = actor(device_id, org),
+         true <- readable_row?(table, key, org, readable_programs(scope)) || {:error, :forbidden} do
       {:ok,
        from(c in ChangeLogEntry,
+         left_join: u in Courtside.Schema.User,
+         on: u.id == c.user_id,
          where:
            c.organization_id == ^org and
              (c.row_table == ^table and c.row_key == ^key),
@@ -380,6 +416,7 @@ defmodule Courtside.Sync do
          limit: ^limit,
          select: %{
            version: c.version,
+           by: u.name,
            client_id: c.client_id,
            mutation_id: c.mutation_id,
            name: c.name,
@@ -391,6 +428,77 @@ defmodule Courtside.Sync do
        )
        |> Repo.all()}
     end
+  end
+
+  # Whether the row named by `table` and `key` is in a program the actor can read. A row
+  # that can't be found (never created, or another organization's) has no history the
+  # actor could see, so reading it is allowed and finds nothing. A table that isn't
+  # synced is refused.
+  defp readable_row?(_table, _key, _org, :all), do: true
+  defp readable_row?("seasons", _key, _org, _ids), do: true
+
+  defp readable_row?(table, _key, _org, _ids)
+       when table not in ~w(programs teams players roster_entries drills runs results games plays),
+       do: false
+
+  defp readable_row?(table, key, org, ids) do
+    case program_of_row(table, key, org) do
+      nil -> true
+      program -> program in ids
+    end
+  end
+
+  defp program_of_row("results", key, org) do
+    with [run, _player] <- String.split(key, "/"), do: program_of_row("runs", run, org)
+  end
+
+  defp program_of_row(table, key, org) do
+    with {:ok, id} <- Ecto.UUID.cast(key) do
+      query =
+        case table do
+          "programs" ->
+            from(p in Program, where: p.id == ^id, select: p.id)
+
+          t when t in ~w(teams players drills runs) ->
+            program_column(t, id)
+
+          t when t in ~w(roster_entries games) ->
+            via_team(t, id)
+
+          "plays" ->
+            from(p in Play,
+              join: g in Game,
+              on: g.id == p.game_id,
+              join: t in Team,
+              on: t.id == g.team_id,
+              where: p.id == ^id,
+              select: t.program_id
+            )
+
+          _ ->
+            nil
+        end
+
+      query && Repo.one(where(query, [r], r.organization_id == ^org))
+    else
+      _ -> nil
+    end
+  end
+
+  defp program_column(table, id) do
+    schema = %{"teams" => Team, "players" => Player, "drills" => Drill, "runs" => DrillRun}[table]
+    from(r in schema, where: r.id == ^id, select: r.program_id)
+  end
+
+  defp via_team(table, id) do
+    schema = %{"roster_entries" => RosterEntry, "games" => Game}[table]
+
+    from(r in schema,
+      join: t in Team,
+      on: t.id == r.team_id,
+      where: r.id == ^id,
+      select: t.program_id
+    )
   end
 
   # The rejection must always be stored, or the push fails and the client's
@@ -431,14 +539,59 @@ defmodule Courtside.Sync do
     |> Repo.all()
   end
 
-  defp changed(schema, fields, org, cursor) do
+  defp changed(name, schema, fields, org, cursor, readable) do
     from(r in schema,
       where: r.organization_id == ^org and r.version > ^cursor,
       order_by: r.version
     )
+    |> readable(name, readable)
     |> Repo.all()
     |> Enum.map(&to_wire(&1, fields))
   end
+
+  # The programs whose rows the actor sees: every one for a device without a user or an
+  # organization admin, otherwise those they hold a role in. Seasons are the
+  # organization's, so everyone sees them.
+  defp readable_programs(nil), do: :all
+  defp readable_programs(%{org_admin: true}), do: :all
+  defp readable_programs(%{roles: roles}), do: Map.keys(roles)
+
+  defp readable(query, _name, :all), do: query
+  defp readable(query, :seasons, _ids), do: query
+  defp readable(query, :programs, ids), do: where(query, [r], r.id in ^ids)
+
+  defp readable(query, name, ids) when name in [:teams, :players, :drills, :runs],
+    do: where(query, [r], r.program_id in ^ids)
+
+  defp readable(query, name, ids) when name in [:roster_entries, :games] do
+    from r in query, join: t in Team, on: t.id == r.team_id, where: t.program_id in ^ids
+  end
+
+  defp readable(query, :results, ids) do
+    from r in query,
+      join: run in DrillRun,
+      on: run.id == r.drill_run_id,
+      where: run.program_id in ^ids
+  end
+
+  defp readable(query, :plays, ids) do
+    from r in query,
+      join: g in Game,
+      on: g.id == r.game_id,
+      join: t in Team,
+      on: t.id == g.team_id,
+      where: t.program_id in ^ids
+  end
+
+  # The scope as the phone gets it, roles as sorted lists; nil for a device without a
+  # user. When `id` changes, the phone pulls from scratch.
+  defp wire_scope(nil), do: nil
+
+  defp wire_scope(scope),
+    do: %{
+      scope
+      | roles: Map.new(scope.roles, fn {program, roles} -> {program, Enum.sort(roles)} end)
+    }
 
   defp to_wire(row, fields) do
     row

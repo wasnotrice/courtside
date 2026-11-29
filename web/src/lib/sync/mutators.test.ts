@@ -9,7 +9,7 @@ import { emptyState } from './types';
 
 describe('apply', () => {
 	it('does not change the state it was given', () => {
-		const before = structure().reduce(apply, emptyState());
+		const before = structure().reduce((s, m) => apply(s, m), emptyState());
 		const players = before.players;
 		const after = apply(before, player());
 

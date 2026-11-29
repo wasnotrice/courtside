@@ -24,6 +24,7 @@ defmodule Courtside.Sync.Mutators do
   import Ecto.Query
 
   alias Courtside.{Basketball, Repo}
+  alias Courtside.Sync.Permissions
 
   alias Courtside.Schema.{
     Drill,
@@ -38,7 +39,15 @@ defmodule Courtside.Sync.Mutators do
     Team
   }
 
-  @type ctx :: %{organization_id: String.t(), version: pos_integer()}
+  # `scope` is the scope of the user making the change (Courtside.Accounts.scope/2), or
+  # nil for a device without a user, which may make any change; `user_id` is that user.
+  # without a user, which may make any change.
+  @type ctx :: %{
+          organization_id: String.t(),
+          version: pos_integer(),
+          user_id: String.t() | nil,
+          scope: Courtside.Accounts.scope() | nil
+        }
 
   @typedoc """
   What an accepted change wrote, for the change log: the row as pull names it, and each
@@ -82,7 +91,7 @@ defmodule Courtside.Sync.Mutators do
       %{^name => fields} ->
         # Args that aren't a map crash here, and Sync turns the crash into a rejection.
         case args |> Map.keys() |> Kernel.--(fields) |> Enum.sort() do
-          [] -> dispatch(name, args, ctx)
+          [] -> with :ok <- Permissions.check(name, args, ctx), do: dispatch(name, args, ctx)
           [field | _] -> {:error, "Unknown field: #{field}"}
         end
 
@@ -123,8 +132,19 @@ defmodule Courtside.Sync.Mutators do
       |> validate_inclusion(:sport, Program.sports(), message: "must be basketball")
       |> validate_unchanged(:sport, existing, "can't change after the program is created")
       |> save(ctx)
+      |> grant_creator(existing, ctx)
     end
   end
+
+  # Whoever creates a program becomes its admin and coach (docs/games-plan.md, "People
+  # and roles"). Sync re-reads the creator's scope, so the rest of the push sees it.
+  defp grant_creator({:ok, log}, nil, %{user_id: user_id}) when is_binary(user_id) do
+    user = Repo.get!(Courtside.Schema.User, user_id)
+    :ok = Courtside.Accounts.grant(user, log.row_key, [:admin, :coach])
+    {:ok, log}
+  end
+
+  defp grant_creator(result, _existing, _ctx), do: result
 
   defp put_season(args, ctx) do
     with {:ok, existing} <- load_for_put(Season, args["id"], ctx) do

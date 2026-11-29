@@ -8,11 +8,12 @@
 // `dismissRejection` and `reset`.
 
 import { apply, MutationError } from './mutators';
+import { withCreatedPrograms } from './permissions';
 import { applyPull, computeView, TABLES, type View } from './replay';
 import { addUnique, type LocalStore } from './store';
 import { emptyState } from './types';
 import { isUnauthorized, type PokeSource, type Transport } from './transport';
-import type { MutationInput, PendingMutation, PullResponse, Rejection, State } from './types';
+import type { MutationInput, PendingMutation, PullResponse, Rejection, Scope, State } from './types';
 
 const noChanges = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as PullResponse['changes'];
 
@@ -31,6 +32,8 @@ export interface SyncSnapshot {
 	cursor: number;
 	/** The server data id the base was pulled from; null before the first pull. */
 	dataId: string | null;
+	/** This phone's user's scope, from the last pull; null for full access. */
+	scope: Scope | null;
 	lastMutationId: number;
 	pending: readonly PendingMutation[];
 	/** Pending mutations that no longer apply locally, by id, with the reason. */
@@ -77,6 +80,7 @@ export class SyncEngine {
 	private clientId!: string;
 	private cursor = 0;
 	private dataId: string | null = null;
+	private scope: Scope | null = null;
 	private lastMutationId = 0;
 	/** The device the client id belongs to (LocalStore.bindDevice). */
 	private boundDevice: string | null = null;
@@ -125,7 +129,7 @@ export class SyncEngine {
 		// Serialized, so each mutation is validated against the one before it.
 		const result = this.mutations.then(async (): Promise<MutateResult> => {
 			try {
-				apply(this.viewCache.state, input);
+				apply(this.viewCache.state, input, this.effectiveScope());
 			} catch (e) {
 				if (e instanceof MutationError) return { ok: false, reason: e.message };
 				throw e;
@@ -223,6 +227,7 @@ export class SyncEngine {
 		this.clientId = snap.clientId;
 		this.cursor = snap.cursor;
 		this.dataId = snap.dataId;
+		this.scope = snap.scope;
 		this.lastMutationId = snap.lastMutationId;
 		this.base = snap.base;
 		this.pending = snap.pending;
@@ -274,7 +279,13 @@ export class SyncEngine {
 			try {
 				const pull = await previousDevice.transport.pull(this.clientId, this.cursor);
 				// Only what it says about this client's changes; rows come with the next pull.
-				await this.take({ ...pull, cursor: this.cursor, data_id: this.dataId ?? pull.data_id, changes: noChanges() });
+				await this.take({
+					...pull,
+					cursor: this.cursor,
+					data_id: this.dataId ?? pull.data_id,
+					scope: this.scope,
+					changes: noChanges()
+				});
 			} catch (e) {
 				if (!isUnauthorized(e)) throw e;
 				newClient = false;
@@ -311,8 +322,11 @@ export class SyncEngine {
 			let pull = await this.opts.transport.pull(this.clientId, this.cursor);
 
 			// The server's data was recreated or restored: its versions no longer
-			// line up with this cursor. Start the base over, keeping the queue.
-			if ((this.dataId !== null && pull.data_id !== this.dataId) || pull.cursor < this.cursor) {
+			// line up with this cursor. Or the user's scope changed, so rows of a newly
+			// granted program wouldn't arrive. Start the base over, keeping the queue.
+			const restored = (this.dataId !== null && pull.data_id !== this.dataId) || pull.cursor < this.cursor;
+			const rescoped = this.cursor > 0 && (pull.scope?.id ?? null) !== (this.scope?.id ?? null);
+			if (restored || rescoped) {
 				await this.opts.store.restartBase();
 				this.base = emptyState();
 				this.cursor = 0;
@@ -349,10 +363,16 @@ export class SyncEngine {
 		this.cursor = pull.cursor;
 		this.dataId = pull.data_id;
 		this.lastMutationId = pull.last_mutation_id;
+		this.scope = pull.scope ?? null;
 		this.pending = this.pending.filter((m) => m.id > pull.last_mutation_id);
 		const rejections = [...this.rejections];
 		addUnique(rejections, pull.rejections);
 		this.rejections = rejections;
+	}
+
+	/** The scope from the last pull, plus the roles this phone's own new programs grant it. */
+	private effectiveScope(): Scope | null {
+		return withCreatedPrograms(this.scope, this.base, this.pending);
 	}
 
 	private scheduleRetry() {
@@ -369,7 +389,7 @@ export class SyncEngine {
 	}
 
 	private recompute() {
-		this.viewCache = computeView(this.base, this.pending);
+		this.viewCache = computeView(this.base, this.pending, this.effectiveScope());
 		this.emit();
 	}
 
@@ -379,6 +399,7 @@ export class SyncEngine {
 			clientId: this.clientId,
 			cursor: this.cursor,
 			dataId: this.dataId,
+			scope: this.scope,
 			lastMutationId: this.lastMutationId,
 			pending: this.pending,
 			skipped: this.viewCache.skipped,

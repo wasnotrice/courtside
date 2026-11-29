@@ -1,0 +1,681 @@
+{
+  "given": {
+    "programs": [
+      {
+        "id": "b1111111-1111-4111-8111-111111111111",
+        "name": "Girls' basketball",
+        "sport": "basketball"
+      },
+      {
+        "id": "b2222222-2222-4222-8222-222222222222",
+        "name": "Boys' basketball",
+        "sport": "basketball"
+      }
+    ],
+    "seasons": [
+      {
+        "id": "f1111111-1111-4111-8111-111111111111",
+        "name": "2026–27",
+        "starts_on": "2026-08-01",
+        "ends_on": "2027-07-31"
+      }
+    ],
+    "teams": [
+      {
+        "id": "e1111111-1111-4111-8111-111111111111",
+        "program_id": "b1111111-1111-4111-8111-111111111111",
+        "name": "Varsity",
+        "default_rules": null
+      },
+      {
+        "id": "e3333333-3333-4333-8333-333333333333",
+        "program_id": "b2222222-2222-4222-8222-222222222222",
+        "name": "Varsity",
+        "default_rules": null
+      }
+    ],
+    "players": [
+      {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "program_id": "b1111111-1111-4111-8111-111111111111",
+        "name": "Ana"
+      },
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "program_id": "b2222222-2222-4222-8222-222222222222",
+        "name": "Cal"
+      }
+    ],
+    "roster_entries": [
+      {
+        "id": "c1111111-1111-4111-8111-111111111111",
+        "team_id": "e1111111-1111-4111-8111-111111111111",
+        "season_id": "f1111111-1111-4111-8111-111111111111",
+        "player_id": "11111111-1111-4111-8111-111111111111",
+        "jersey": "3"
+      }
+    ],
+    "drills": [
+      {
+        "id": "d1111111-1111-4111-8111-111111111111",
+        "program_id": "b1111111-1111-4111-8111-111111111111",
+        "name": "Free throws",
+        "kind": "makes",
+        "default_setup": 50,
+        "archived": false,
+        "game_stat": null
+      },
+      {
+        "id": "d4444444-4444-4444-8444-444444444444",
+        "program_id": "b2222222-2222-4222-8222-222222222222",
+        "name": "Free throws",
+        "kind": "makes",
+        "default_setup": 50,
+        "archived": false,
+        "game_stat": null
+      }
+    ],
+    "runs": [
+      {
+        "id": "a1111111-1111-4111-8111-111111111111",
+        "program_id": "b1111111-1111-4111-8111-111111111111",
+        "date": "2026-11-06",
+        "drill_id": "d1111111-1111-4111-8111-111111111111",
+        "setup": 50
+      },
+      {
+        "id": "a3333333-3333-4333-8333-333333333333",
+        "program_id": "b2222222-2222-4222-8222-222222222222",
+        "date": "2026-11-06",
+        "drill_id": "d4444444-4444-4444-8444-444444444444",
+        "setup": 50
+      }
+    ],
+    "games": [
+      {
+        "id": "a0000000-0000-4000-8000-0000000000a1",
+        "team_id": "e1111111-1111-4111-8111-111111111111",
+        "date": "2026-11-20",
+        "opponent": "Lincoln",
+        "home_away": "home",
+        "status": "live",
+        "rules": {
+          "periods": 4,
+          "period_minutes": 8,
+          "overtime_minutes": 4,
+          "team_fouls_reset": "period",
+          "bonus_at": 5,
+          "bonus": "two_shots",
+          "double_bonus_at": null,
+          "foul_out_at": 5,
+          "technicals_to_eject": 2
+        },
+        "official_us": null,
+        "official_them": null
+      },
+      {
+        "id": "a0000000-0000-4000-8000-0000000000a2",
+        "team_id": "e3333333-3333-4333-8333-333333333333",
+        "date": "2026-11-20",
+        "opponent": "Central",
+        "home_away": "home",
+        "status": "live",
+        "rules": {
+          "periods": 4,
+          "period_minutes": 8,
+          "overtime_minutes": 4,
+          "team_fouls_reset": "period",
+          "bonus_at": 5,
+          "bonus": "two_shots",
+          "double_bonus_at": null,
+          "foul_out_at": 5,
+          "technicals_to_eject": 2
+        },
+        "official_us": null,
+        "official_them": null
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a coach adds a player to their program",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "player.put",
+        "args": {
+          "id": "99999999-9999-4999-8999-999999999999",
+          "program_id": "b1111111-1111-4111-8111-111111111111",
+          "name": "Bea"
+        }
+      },
+      "expect": {
+        "rows": {
+          "players": [
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "program_id": "b1111111-1111-4111-8111-111111111111",
+              "name": "Ana"
+            },
+            {
+              "id": "33333333-3333-4333-8333-333333333333",
+              "program_id": "b2222222-2222-4222-8222-222222222222",
+              "name": "Cal"
+            },
+            {
+              "id": "99999999-9999-4999-8999-999999999999",
+              "program_id": "b1111111-1111-4111-8111-111111111111",
+              "name": "Bea"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a coach can't add a player to a program they don't coach",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "player.put",
+        "args": {
+          "id": "99999999-9999-4999-8999-999999999999",
+          "program_id": "b2222222-2222-4222-8222-222222222222",
+          "name": "Bea"
+        }
+      },
+      "expect": {
+        "rejected": "Only a coach can change Boys' basketball."
+      }
+    },
+    {
+      "name": "a Games user can't add a player",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "player.put",
+        "args": {
+          "id": "99999999-9999-4999-8999-999999999999",
+          "program_id": "b1111111-1111-4111-8111-111111111111",
+          "name": "Bea"
+        }
+      },
+      "expect": {
+        "rejected": "Only a coach can change Girls' basketball."
+      }
+    },
+    {
+      "name": "an admin who isn't a coach can't change the roster",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "admin"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "roster.remove",
+        "args": {
+          "id": "c1111111-1111-4111-8111-111111111111"
+        }
+      },
+      "expect": {
+        "rejected": "Only a coach can change Girls' basketball."
+      }
+    },
+    {
+      "name": "a Games user records a play",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "play.put",
+        "args": {
+          "id": "d0000000-0000-4000-8000-0000000000d9",
+          "game_id": "a0000000-0000-4000-8000-0000000000a1",
+          "side": "us",
+          "player_id": "11111111-1111-4111-8111-111111111111",
+          "stat": "fg2_made",
+          "period": 1,
+          "position": "a0",
+          "recorded_at": 1794000000000
+        }
+      },
+      "expect": {
+        "rows": {}
+      }
+    },
+    {
+      "name": "a Games user can't record a play in another program's game",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "play.put",
+        "args": {
+          "id": "d0000000-0000-4000-8000-0000000000d9",
+          "game_id": "a0000000-0000-4000-8000-0000000000a2",
+          "side": "us",
+          "player_id": "33333333-3333-4333-8333-333333333333",
+          "stat": "fg2_made",
+          "period": 1,
+          "position": "a0",
+          "recorded_at": 1794000000000
+        }
+      },
+      "expect": {
+        "rejected": "You can't record games for Boys' basketball."
+      }
+    },
+    {
+      "name": "a Games user deletes a game",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "game.delete",
+        "args": {
+          "id": "a0000000-0000-4000-8000-0000000000a1"
+        }
+      },
+      "expect": {
+        "rows": {
+          "games": [
+            {
+              "id": "a0000000-0000-4000-8000-0000000000a2",
+              "team_id": "e3333333-3333-4333-8333-333333333333",
+              "date": "2026-11-20",
+              "opponent": "Central",
+              "home_away": "home",
+              "status": "live",
+              "rules": {
+                "periods": 4,
+                "period_minutes": 8,
+                "overtime_minutes": 4,
+                "team_fouls_reset": "period",
+                "bonus_at": 5,
+                "bonus": "two_shots",
+                "double_bonus_at": null,
+                "foul_out_at": 5,
+                "technicals_to_eject": 2
+              },
+              "official_us": null,
+              "official_them": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Games user can't move another program's game into theirs",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "game.put",
+        "args": {
+          "id": "a0000000-0000-4000-8000-0000000000a2",
+          "team_id": "e1111111-1111-4111-8111-111111111111"
+        }
+      },
+      "expect": {
+        "rejected": "You can't record games for Boys' basketball."
+      }
+    },
+    {
+      "name": "a Practice user can't create a game",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "practice"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "game.put",
+        "args": {
+          "id": "a0000000-0000-4000-8000-0000000000a9",
+          "team_id": "e1111111-1111-4111-8111-111111111111",
+          "date": "2026-11-21",
+          "opponent": "Lincoln",
+          "home_away": "home",
+          "status": "live"
+        }
+      },
+      "expect": {
+        "rejected": "You can't record games for Girls' basketball."
+      }
+    },
+    {
+      "name": "a Practice user enters a result",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "practice"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "result.set_value",
+        "args": {
+          "drill_run_id": "a1111111-1111-4111-8111-111111111111",
+          "player_id": "11111111-1111-4111-8111-111111111111",
+          "value": 3
+        }
+      },
+      "expect": {
+        "rows": {}
+      }
+    },
+    {
+      "name": "a Games user can't enter a result",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "result.set_value",
+        "args": {
+          "drill_run_id": "a1111111-1111-4111-8111-111111111111",
+          "player_id": "11111111-1111-4111-8111-111111111111",
+          "value": 3
+        }
+      },
+      "expect": {
+        "rejected": "You can't record practice for Girls' basketball."
+      }
+    },
+    {
+      "name": "a coach records games too",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "game.delete",
+        "args": {
+          "id": "a0000000-0000-4000-8000-0000000000a1"
+        }
+      },
+      "expect": {
+        "rows": {
+          "games": [
+            {
+              "id": "a0000000-0000-4000-8000-0000000000a2",
+              "team_id": "e3333333-3333-4333-8333-333333333333",
+              "date": "2026-11-20",
+              "opponent": "Central",
+              "home_away": "home",
+              "status": "live",
+              "rules": {
+                "periods": 4,
+                "period_minutes": 8,
+                "overtime_minutes": 4,
+                "team_fouls_reset": "period",
+                "bonus_at": 5,
+                "bonus": "two_shots",
+                "double_bonus_at": null,
+                "foul_out_at": 5,
+                "technicals_to_eject": 2
+              },
+              "official_us": null,
+              "official_them": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a coach can't delete another program's drill run",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "run.delete",
+        "args": {
+          "id": "a3333333-3333-4333-8333-333333333333"
+        }
+      },
+      "expect": {
+        "rejected": "You can't record practice for Boys' basketball."
+      }
+    },
+    {
+      "name": "a Games user can't create a season",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "season.put",
+        "args": {
+          "id": "f2222222-2222-4222-8222-222222222222",
+          "name": "2027–28",
+          "starts_on": "2027-08-01",
+          "ends_on": "2028-07-31"
+        }
+      },
+      "expect": {
+        "rejected": "Only a coach can change seasons."
+      }
+    },
+    {
+      "name": "a coach of any program creates a season",
+      "as": {
+        "roles": {
+          "b2222222-2222-4222-8222-222222222222": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "season.put",
+        "args": {
+          "id": "f2222222-2222-4222-8222-222222222222",
+          "name": "2027–28",
+          "starts_on": "2027-08-01",
+          "ends_on": "2028-07-31"
+        }
+      },
+      "expect": {
+        "rows": {}
+      }
+    },
+    {
+      "name": "a coach can't create a program",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "program.put",
+        "args": {
+          "id": "b3333333-3333-4333-8333-333333333333",
+          "name": "Volleyball",
+          "sport": "basketball"
+        }
+      },
+      "expect": {
+        "rejected": "Only an organization admin can create a program."
+      }
+    },
+    {
+      "name": "an organization admin creates a program",
+      "as": {
+        "org_admin": true,
+        "roles": {}
+      },
+      "mutation": {
+        "name": "program.put",
+        "args": {
+          "id": "b3333333-3333-4333-8333-333333333333",
+          "name": "JV girls",
+          "sport": "basketball"
+        }
+      },
+      "expect": {
+        "rows": {
+          "programs": [
+            {
+              "id": "b1111111-1111-4111-8111-111111111111",
+              "name": "Girls' basketball",
+              "sport": "basketball"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222222",
+              "name": "Boys' basketball",
+              "sport": "basketball"
+            },
+            {
+              "id": "b3333333-3333-4333-8333-333333333333",
+              "name": "JV girls",
+              "sport": "basketball"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "an organization admin who isn't a coach can't rename a program",
+      "as": {
+        "org_admin": true,
+        "roles": {}
+      },
+      "mutation": {
+        "name": "program.put",
+        "args": {
+          "id": "b1111111-1111-4111-8111-111111111111",
+          "name": "Girls"
+        }
+      },
+      "expect": {
+        "rejected": "Only a coach can change Girls' basketball."
+      }
+    },
+    {
+      "name": "a coach renames their program",
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "coach"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "program.put",
+        "args": {
+          "id": "b1111111-1111-4111-8111-111111111111",
+          "name": "Girls"
+        }
+      },
+      "expect": {
+        "rows": {
+          "programs": [
+            {
+              "id": "b1111111-1111-4111-8111-111111111111",
+              "name": "Girls",
+              "sport": "basketball"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222222",
+              "name": "Boys' basketball",
+              "sport": "basketball"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Games user can't restore another program's deleted game",
+      "known_difference": "the phone never sees deleted rows, so it can't tell whose game it was; its game.restore changes nothing, and the server refuses it",
+      "with": {
+        "games": [
+          {
+            "id": "a0000000-0000-4000-8000-0000000000a3",
+            "team_id": "e3333333-3333-4333-8333-333333333333",
+            "date": "2026-11-20",
+            "opponent": "Central",
+            "home_away": "home",
+            "status": "live",
+            "rules": {
+              "periods": 4,
+              "period_minutes": 8,
+              "overtime_minutes": 4,
+              "team_fouls_reset": "period",
+              "bonus_at": 5,
+              "bonus": "two_shots",
+              "double_bonus_at": null,
+              "foul_out_at": 5,
+              "technicals_to_eject": 2
+            },
+            "official_us": null,
+            "official_them": null,
+            "deleted": true
+          }
+        ]
+      },
+      "as": {
+        "roles": {
+          "b1111111-1111-4111-8111-111111111111": [
+            "games"
+          ]
+        }
+      },
+      "mutation": {
+        "name": "game.restore",
+        "args": {
+          "id": "a0000000-0000-4000-8000-0000000000a3"
+        }
+      },
+      "expect": {
+        "rejected": "You can't record games for Boys' basketball."
+      }
+    }
+  ]
+}

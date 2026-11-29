@@ -6,7 +6,7 @@ import { emptyState, type MutationInput } from '$lib/sync/types';
 import { PRESETS } from './basketball';
 import { choosePreset, draftOf, gamesOf, matchup, mismatchText, readRules, rulesName, rulesSummary, scoresByGame } from './games';
 
-const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce(apply, emptyState());
+const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce((s, m) => apply(s, m), emptyState());
 
 describe('gamesOf', () => {
 	it("lists the program's games in the season, newest first", () => {

@@ -17,7 +17,7 @@ dev_token = "dev-phone-token"
 
 unless Repo.get(Organization, org) do
   Organizations.create!("Courtside High", org)
-  {device, _} = Devices.create!(org, "Dev phone", dev_token)
+  {device, _} = Devices.create!(org, "Dev phone", token: dev_token)
 
   # Through push, so the rows get versions like any other change.
   {:ok, %{rejections: []}} =

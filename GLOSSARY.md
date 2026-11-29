@@ -41,8 +41,15 @@ _Avoid_: Other team, visitor
 
 **User**:
 A person who signs in to Courtside: a coach, a scorer, an athletic director. Not a
-player; players are data, users act on it.
-_Avoid_: Account, member
+player; players are data, users act on it. (`Courtside.Accounts` is the code that
+manages users, after Phoenix's convention; the person is still a user.)
+_Avoid_: Account (for the person), member
+
+**Scope**:
+What a user may do in an organization: whether they're its organization admin, and
+their roles by program. It has an id that changes whenever it does, which makes their
+phones pull from scratch.
+_Avoid_: Access, permissions (for the whole set)
 
 **Role**:
 What a user may do in one program. A user can hold several in the same program:

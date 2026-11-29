@@ -86,7 +86,7 @@ defmodule Courtside.SharedMutationCasesTest do
     mutation = Map.put(c["mutation"], "id", 1)
 
     {:ok, %{rejections: rejections}} =
-      Sync.push(org, Ecto.UUID.generate(), [mutation], Courtside.SyncHelpers.device!(org))
+      Sync.push(org, Ecto.UUID.generate(), [mutation], device_for(c["as"], org))
 
     case c["expect"] do
       %{"rejected" => message} ->
@@ -99,6 +99,23 @@ defmodule Courtside.SharedMutationCasesTest do
           assert sorted(table, live(table, org)) == sorted(table, rows), "#{table} differ"
         end
     end
+  end
+
+  # Without "as", a device with no user (full access). With it, a device of a user
+  # holding those roles.
+  defp device_for(nil, org), do: Courtside.SyncHelpers.device!(org)
+
+  defp device_for(as, org) do
+    {:ok, user} = Courtside.Accounts.create_user("#{Ecto.UUID.generate()}@example.com", "Case")
+    if as["org_admin"], do: :ok = Courtside.Accounts.make_org_admin(user, org)
+
+    for {program, roles} <- Map.get(as, "roles", %{}),
+        do:
+          :ok =
+            Courtside.Accounts.grant(user, program, Enum.map(roles, &String.to_existing_atom/1))
+
+    {device, _token} = Courtside.Devices.create!(org, "Case device", user: user)
+    device.id
   end
 
   # Rows go in as they'd be after earlier pushes, at version 1. cast converts

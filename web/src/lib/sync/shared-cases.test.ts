@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { apply, MutationError } from './mutators';
 import { keyOf as rowKey, TABLES } from './replay';
-import type { MutationInput, State } from './types';
+import type { MutationInput, Scope, State } from './types';
 
 type Table = keyof State;
 type Row = Record<string, unknown> & { deleted?: boolean };
@@ -16,6 +16,8 @@ type Rows = Partial<Record<Table, Row[]>>;
 interface Case {
 	name: string;
 	with?: Rows;
+	/** Who makes the change; full access without it. */
+	as?: { org_admin?: boolean; roles?: Scope['roles'] };
 	mutation: MutationInput;
 	expect: { rows: Rows } | { rejected: string };
 	known_difference?: string;
@@ -50,14 +52,15 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
 
 			it(c.name, () => {
 				const before = stateFrom(spec.given ?? {}, c.with);
+				const scope: Scope | null = c.as ? { id: 'case', org_admin: c.as.org_admin ?? false, roles: c.as.roles ?? {} } : null;
 
 				if ('rejected' in c.expect) {
-					expect(() => apply(before, c.mutation)).toThrow(MutationError);
-					expect(() => apply(before, c.mutation)).toThrow(new RegExp(`^${escape(c.expect.rejected)}$`));
+					expect(() => apply(before, c.mutation, scope)).toThrow(MutationError);
+					expect(() => apply(before, c.mutation, scope)).toThrow(new RegExp(`^${escape(c.expect.rejected)}$`));
 					return;
 				}
 
-				const after = apply(before, c.mutation);
+				const after = apply(before, c.mutation, scope);
 				for (const [table, rows] of Object.entries(c.expect.rows) as [Table, Row[]][]) {
 					const actual = [...after[table].values()] as unknown as Row[];
 					expect(sorted(table, actual), table).toEqual(sorted(table, rows));

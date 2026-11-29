@@ -1,0 +1,42 @@
+#!/bin/sh
+# Manages people (docs/deploy.md, "People"):
+#
+#   bin/user create EMAIL "NAME" [--org-admin]   a user, invited for 7 days; an
+#                                                organization admin can create programs
+#                                                and administer all
+#   bin/user invite EMAIL                        restarts their 7 days
+#   bin/user grant EMAIL PROGRAM ROLE...         roles in a program (its id or exact
+#                                                name): admin, coach, games, practice
+#   bin/user list
+#
+# Arguments go through the environment, so names with quotes need no escaping.
+set -eu
+cd -P -- "$(dirname -- "$0")"
+
+case "${1:-}" in
+  create)
+    [ $# -ge 3 ] || { echo "usage: user create EMAIL NAME [--org-admin]" >&2; exit 64; }
+    ADMIN=false
+    if [ "${4:-}" = "--org-admin" ]; then ADMIN=true; fi
+    USER_EMAIL="$2" USER_NAME="$3" USER_ADMIN="$ADMIN" exec ./courtside eval \
+      'Courtside.Release.create_user(System.fetch_env!("USER_EMAIL"), System.fetch_env!("USER_NAME"), System.fetch_env!("USER_ADMIN") == "true")'
+    ;;
+  grant)
+    [ $# -ge 4 ] || { echo "usage: user grant EMAIL PROGRAM ROLE..." >&2; exit 64; }
+    USER_EMAIL="$2" USER_PROGRAM="$3"
+    shift 3
+    USER_EMAIL="$USER_EMAIL" USER_PROGRAM="$USER_PROGRAM" USER_ROLES="$*" exec ./courtside eval \
+      'Courtside.Release.grant(System.fetch_env!("USER_EMAIL"), System.fetch_env!("USER_PROGRAM"), String.split(System.fetch_env!("USER_ROLES")))'
+    ;;
+  invite)
+    [ $# -ge 2 ] || { echo "usage: user invite EMAIL" >&2; exit 64; }
+    USER_EMAIL="$2" exec ./courtside eval 'Courtside.Release.invite(System.fetch_env!("USER_EMAIL"))'
+    ;;
+  list)
+    exec ./courtside eval 'Courtside.Release.list_users()'
+    ;;
+  *)
+    echo "usage: user create EMAIL NAME [--org-admin] | invite EMAIL | grant EMAIL PROGRAM ROLE... | list" >&2
+    exit 64
+    ;;
+esac

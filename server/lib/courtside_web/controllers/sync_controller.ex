@@ -39,7 +39,7 @@ defmodule CourtsideWeb.SyncController do
       when is_binary(table) and is_binary(key) do
     respond(
       conn,
-      with {:ok, entries} <- Sync.history(device.organization_id, table, key) do
+      with {:ok, entries} <- Sync.history(device.organization_id, table, key, device.id) do
         {:ok, %{entries: entries}}
       end
     )
@@ -55,6 +55,9 @@ defmodule CourtsideWeb.SyncController do
 
   defp respond(conn, {:error, :wrong_organization}),
     do: error(conn, :forbidden, "That client belongs to another organization.")
+
+  defp respond(conn, {:error, :forbidden}),
+    do: error(conn, :forbidden, "You can't see that.")
 
   defp respond(conn, {:error, :wrong_device}),
     do: error(conn, :forbidden, "That client belongs to another device.")

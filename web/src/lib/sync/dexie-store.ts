@@ -21,7 +21,7 @@ import {
 } from './types';
 
 interface Meta {
-	key: 'client_id' | 'device_id' | 'cursor' | 'data_id' | 'last_mutation_id' | 'next_mutation_id';
+	key: 'client_id' | 'device_id' | 'cursor' | 'data_id' | 'last_mutation_id' | 'next_mutation_id' | 'scope';
 	value: string | number;
 }
 
@@ -114,6 +114,7 @@ export class DexieStore implements LocalStore {
 				cursor: (await this.meta<number>('cursor')) ?? 0,
 				dataId: (await this.meta<string>('data_id')) ?? null,
 				lastMutationId: (await this.meta<number>('last_mutation_id')) ?? 0,
+				scope: JSON.parse((await this.meta<string>('scope')) ?? 'null'),
 				base: base as unknown as State,
 				pending: await db.pending.orderBy('id').toArray(),
 				rejections: await db.rejections.orderBy('mutation_id').toArray()
@@ -147,7 +148,8 @@ export class DexieStore implements LocalStore {
 			await db.meta.bulkPut([
 				{ key: 'cursor', value: pull.cursor },
 				{ key: 'data_id', value: pull.data_id },
-				{ key: 'last_mutation_id', value: pull.last_mutation_id }
+				{ key: 'last_mutation_id', value: pull.last_mutation_id },
+				{ key: 'scope', value: JSON.stringify(pull.scope ?? null) }
 			]);
 			await db.pending.where('id').belowOrEqual(pull.last_mutation_id).delete();
 			await this.putRejections(pull.rejections);

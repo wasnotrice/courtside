@@ -14,6 +14,7 @@ import {
 	type PushRequest,
 	type PushResponse,
 	type Rejection,
+	type Scope,
 	type State
 } from '../types';
 
@@ -24,6 +25,8 @@ export class FakeServer {
 	version = 0;
 	/** Changes when the fake server's data is "restored" (see restore()). */
 	dataId = crypto.randomUUID();
+	/** What pull reports as the user's scope; null is a device without a user. */
+	scope: Scope | null = null;
 	private tables = Object.fromEntries(TABLES.map((t) => [t, new Map()])) as unknown as Tables;
 	private clients = new Map<string, number>();
 	private rejections: (Rejection & { client_id: string; version: number })[] = [];
@@ -73,6 +76,7 @@ export class FakeServer {
 		return structuredClone({
 			cursor: this.version,
 			data_id: this.dataId,
+			scope: this.scope,
 			last_mutation_id: this.clients.get(clientId) ?? 0,
 			rejections: this.rejections.filter((r) => r.client_id === clientId && r.version > cursor).map(strip),
 			changes: Object.fromEntries(

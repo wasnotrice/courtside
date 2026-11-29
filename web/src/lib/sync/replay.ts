@@ -6,7 +6,7 @@
 //   UI shows.
 
 import { apply, MutationError, replayInPlace } from './mutators';
-import { resultKey, type PendingMutation, type PullResponse, type State } from './types';
+import { resultKey, type Scope, type PendingMutation, type PullResponse, type State } from './types';
 
 export interface View {
 	state: State;
@@ -18,7 +18,7 @@ export interface View {
 	skipped: ReadonlyMap<number, string>;
 }
 
-export function computeView(base: State, pending: readonly PendingMutation[]): View {
+export function computeView(base: State, pending: readonly PendingMutation[], scope: Scope | null = null): View {
 	let state = base;
 	const skipped = new Map<number, string>();
 
@@ -29,7 +29,7 @@ export function computeView(base: State, pending: readonly PendingMutation[]): V
 	replayInPlace(() => {
 		for (const m of pending) {
 			try {
-				state = apply(state, m);
+				state = apply(state, m, scope);
 			} catch (e) {
 				skipped.set(m.id, e instanceof MutationError ? e.message : String(e));
 			}

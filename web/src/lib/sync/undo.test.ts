@@ -4,13 +4,13 @@ import { drill, game, play, player, run, setValue, structure } from './testing/f
 import { emptyState, type MutationInput, type State } from './types';
 import { renamed, renamesOf, reverseOf } from './undo';
 
-const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce(apply, emptyState());
+const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce((s, m) => apply(s, m), emptyState());
 
 /** Makes the change, then its reverse, and returns the state before and after. */
 function roundTrip(state: State, input: MutationInput) {
 	const reverse = reverseOf(state, input);
 	expect(reverse).not.toBeNull();
-	const after = reverse!.reduce(apply, apply(state, input));
+	const after = reverse!.reduce((s, m) => apply(s, m), apply(state, input));
 	return { before: state, after };
 }
 

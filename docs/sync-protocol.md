@@ -101,6 +101,28 @@ as a link, `https://<app>/#token=…`. The token is in the fragment, which brows
 never send, so it stays out of logs; the app stores it and clears it from the address
 bar.
 
+## Users and roles
+
+A device can belong to a user (`Courtside.Accounts`), who holds roles per program:
+Admin, Coach, Games and Practice, in any combination, or is an organization admin. A
+device without a user has full access to its organization; that ends when sign-in
+launches (docs/games-plan.md, "Phase 4: sign-in").
+
+- **Pull** returns only the rows of programs the user can read (any role there, or all
+  programs for an organization admin) plus the organization's seasons, and a `scope`:
+  the user's scope id, whether they're an organization admin, and their roles by
+  program. A device without a user gets every row and `scope: null`.
+- **The scope id** changes whenever the user's roles do. A phone that sees a new one
+  starts its base over and pulls from scratch, keeping its queue, as for a new data id.
+  Otherwise a newly granted program's rows, all at old versions, would never arrive.
+- **Every change is checked** against the program of the row it touches, on the phone
+  and on the server (`permissions.ts` and `Courtside.Sync.Permissions`, with the cases in
+  `spec/mutations/roles.json`). A refusal is an ordinary rejection with a reason, such
+  as "You can't record games for Boys' basketball." The phone stores its scope, so it
+  refuses at once, even offline.
+- **History** is refused (403) for a row in a program the user can't read, and each
+  entry's `by` names the user who made the change (null before sign-in).
+
 ## Push
 
 `POST /api/push` with `{client_id, mutations: [{id, name, args}, …]}`

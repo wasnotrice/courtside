@@ -18,15 +18,20 @@ defmodule Courtside.Devices do
 
   @doc """
   Creates a device in `organization_id` named `name`. Returns the device and its
-  token, which exists nowhere else: show it once. Only the dev seeds pass a `token`.
+  token, which exists nowhere else: show it once.
+
+  Options: `:user`, the user it signs in as (until launch a device may have none, and
+  then has full access); `:token`, a fixed token, which only the dev seeds pass.
   """
-  @spec create!(String.t(), String.t(), String.t()) :: {Device.t(), String.t()}
-  def create!(organization_id, name, token \\ new_token()) do
+  @spec create!(String.t(), String.t(), keyword()) :: {Device.t(), String.t()}
+  def create!(organization_id, name, opts \\ []) do
+    token = Keyword.get_lazy(opts, :token, &new_token/0)
     now = DateTime.utc_now(:second)
 
     device =
       Repo.insert!(%Device{
         organization_id: organization_id,
+        user_id: opts[:user] && opts[:user].id,
         name: name,
         token_hash: hash(token),
         last_used_at: now
@@ -79,6 +84,16 @@ defmodule Courtside.Devices do
     else
       _ -> {:error, :not_found}
     end
+  end
+
+  @doc "Revokes every device the user has in the organization."
+  @spec revoke_all(String.t(), String.t()) :: :ok
+  def revoke_all(user_id, organization_id) do
+    Repo.delete_all(
+      from d in Device, where: d.user_id == ^user_id and d.organization_id == ^organization_id
+    )
+
+    :ok
   end
 
   defp touch(%Device{last_used_at: used} = device, now) do

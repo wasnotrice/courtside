@@ -4,7 +4,7 @@ import { drill, game, play, player, PROGRAM, run, SEASON, setValue, structure } 
 import { emptyState, type MutationInput, type State } from '$lib/sync/types';
 import { gameLog, linkedStats, perGame, practiceVsGames, seasonTotals, shotsOf } from './season';
 
-const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce(apply, emptyState());
+const build = (...changes: MutationInput[]) => [...structure(), ...changes].reduce((s, m) => apply(s, m), emptyState());
 const gamesIn = (state: State) => [...state.games.values()].sort((a, b) => b.date.localeCompare(a.date));
 
 describe('seasonTotals', () => {

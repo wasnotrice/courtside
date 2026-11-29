@@ -5,7 +5,7 @@ import { drill, player, run, setValue, structure } from './testing/fixtures';
 import { emptyState, resultKey, type PendingMutation, type PullResponse } from './types';
 
 /** A base holding the fixtures' program and season, as after a first pull. */
-const base = () => structure().reduce(apply, emptyState());
+const base = () => structure().reduce((s, m) => apply(s, m), emptyState());
 
 const pending = (...ms: Omit<PendingMutation, 'id'>[]): PendingMutation[] =>
 	ms.map((m, i) => ({ ...m, id: i + 1 }) as PendingMutation);

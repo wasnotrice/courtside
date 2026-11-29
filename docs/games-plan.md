@@ -810,7 +810,8 @@ Every merge to main deploys, so each step must be safe on its own:
 
 1. **People, roles and enforcement:** users, roles, invites' data, scope ids, role
    checks in mutators and pull, authors in the change log, `bin/user`. Pilot devices
-   without a user keep full access.
+   without a user keep full access. Done; what the phone does with roles is in
+   `docs/sync-protocol.md`, "Users and roles".
 2. **Sign-in by code,** with Postmark. Needs Eric's Postmark account and DNS before it
    merges.
 3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
