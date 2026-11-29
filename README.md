@@ -94,9 +94,10 @@ cd web && npm run test:e2e  # end to end, in real browsers (needs both dev serve
 The end-to-end tests (`web/e2e/`) drive phone-sized browsers against the dev servers:
 live entry going offline and back, a film correction reaching another phone, and
 restoring a game another phone deleted. They write to the dev database and delete the
-games they make (all named "E2E …"). Their phones use the dev seed's device token,
-and the live-entry tests need at least two players on the varsity roster for the
-current season; add them in the app first. The first time, run `npx playwright install
+games they make (all named "E2E …"). Their phones use the dev seed's device token.
+Before they run, `web/e2e/global-setup.ts` adds a season that includes today and two
+players on the first team's roster, if the dev database doesn't have them. CI runs
+them too (`.github/workflows/tests.yml`), with the runner's Chrome. The first time, run `npx playwright install
 chromium`, or set `PLAYWRIGHT_CHANNEL=chrome` to use the installed Chrome.
 
 `mix test` includes a concurrency test that runs real transactions outside the
