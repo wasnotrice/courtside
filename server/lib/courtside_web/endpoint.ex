@@ -11,7 +11,8 @@ defmodule CourtsideWeb.Endpoint do
     same_site: "Lax"
   ]
 
-  socket "/socket", CourtsideWeb.SyncSocket, websocket: true, longpoll: false
+  # The phone sends its device token as the channels client's authToken.
+  socket "/socket", CourtsideWeb.SyncSocket, auth_token: true, websocket: true, longpoll: false
 
   # The web app's files, from priv/static (the release copies web/build there). The
   # release's Dockerfile gzips them, so `gzip` serves the .gz copies.

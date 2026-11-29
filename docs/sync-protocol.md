@@ -86,9 +86,24 @@ The two sets of rules are written twice, in TypeScript and Elixir. The cases in
 `spec/mutations/*.json` are run by both test suites, so the rules, the argument
 names and the messages can't drift apart without a test failing.
 
+## Device tokens
+
+Every request carries `Authorization: Bearer <device token>`, and the socket sends the
+same token with the channels client's `authToken` option. The server stores only the
+token's SHA-256 (`devices`), with the device's name, organization and last-used time,
+and takes the organization from the token: requests don't name one. A missing,
+revoked or expired token (unused for 365 days) is a 401. `GET /api/device` names the
+token's device and organization; a phone calls it once, when it's given a token, and
+keeps the organization with the token so later starts work offline.
+
+Tokens are issued by `bin/device create` (see [deploy.md](deploy.md)) and arrive
+as a link, `https://<app>/#token=…`. The token is in the fragment, which browsers
+never send, so it stays out of logs; the app stores it and clears it from the address
+bar.
+
 ## Push
 
-`POST /api/push` with `{organization_id, client_id, mutations: [{id, name, args}, …]}`
+`POST /api/push` with `{client_id, mutations: [{id, name, args}, …]}`
 
 A push carries at most 500 changes and 1 MB; the phone sends at most 200 at a
 time and goes again for the rest. The server handles the whole push in one
@@ -108,20 +123,33 @@ the whole database; see [ADR 0002](adr/0002-sqlite-and-litestream-on-one-fly-mac
    reason, and moves on. The rejected change still counts as handled, so one
    bad change can't block the rest of the queue forever.
 
-A client id belongs to the organization it first used. Using it with another
-is refused.
+A client id belongs to the organization it first used, and to the device whose
+token first pushed with it. Using it with another organization, or from another
+device, is refused (403) while that device is active. When its device is revoked or
+expires, the next device to push with it claims it.
+
+A phone set up with a token for another device (a second link) keeps the old
+device's token until the switch is settled. Before its first round as the new
+device, it pulls once as the old device, under the old client id, which confirms
+the changes the server already has but hadn't confirmed (a push whose pull never
+came back). The rest of the queue is then sent under a new client id, so nothing
+is applied twice. If the old token is refused, the server has freed the client id
+and the phone keeps it. If the server can't be reached, nothing is sent and the
+round is retried. See "switching devices" in `web/src/lib/sync/engine.ts`.
 
 After the transaction commits, the server **pokes** every phone connected to
 that organization.
 
 **HTTP errors are never rejections.** An unknown organization (404), a client
-id from another organization (403), an oversized push (413), a missing or
-expired sign-in (401, once sign-in exists) and network failures all leave every
-pending change queued. The phone retries; nothing is marked refused.
+id from another organization or device (403), an oversized push (413), a missing,
+revoked or expired device token (401) and network failures all leave every
+pending change queued. The phone retries; nothing is marked refused. After a 401 it
+doesn't retry on a timer, since the token won't start working by itself: it shows
+"This phone isn't set up" and asks for a new link.
 
 ## Pull
 
-`GET /api/pull?organization_id=…&client_id=…&cursor=N`
+`GET /api/pull?client_id=…&cursor=N`
 
 The server returns every row in the organization whose version is above `N`,
 including deleted rows, plus:
@@ -162,7 +190,7 @@ Every push also writes the server's `change_log`, in the same transaction: for
 each change, the client, mutation id, name and arguments, whether it was accepted
 (and why not), and for accepted changes each changed field's value before and after.
 
-`GET /api/history?organization_id=…&table=…&key=…` returns one row's entries,
+`GET /api/history?table=…&key=…` returns one row's entries,
 newest first, with `table` and `key` as pull names the row (`plays` and its id;
 `results` and `<run id>/<player id>`). Phones fetch it on demand, never through
 sync, so they don't carry a growing log. Reverting an entry sends its before values

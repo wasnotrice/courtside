@@ -14,6 +14,8 @@ import {
 
 export interface Snapshot {
 	clientId: string;
+	/** The device (token) the client id belongs to; null until one is bound. */
+	deviceId: string | null;
 	/** The server version this client's base reflects. */
 	cursor: number;
 	/** The server's data id when the base was pulled; null before the first pull. */
@@ -48,6 +50,13 @@ export interface LocalStore {
 	dismissRejection(mutationId: number): Promise<void>;
 	/** Erases everything. The next load starts as a brand-new client. */
 	reset(): Promise<void>;
+	/**
+	 * Records the device (token) the client id belongs to. With `newClient`, also
+	 * starts a new client id with no mutations processed, keeping the queue (numbering
+	 * carries on), the base and the cursor, so the queue is sent again under the new
+	 * id. The engine decides which (SyncEngine, "switching devices").
+	 */
+	bindDevice(deviceId: string, opts: { newClient: boolean }): Promise<void>;
 }
 
 export const newClientId = () => crypto.randomUUID();
@@ -60,6 +69,7 @@ export class MemoryStore implements LocalStore {
 	async load(): Promise<Snapshot> {
 		this.snap ??= {
 			clientId: newClientId(),
+			deviceId: null,
 			cursor: 0,
 			dataId: null,
 			lastMutationId: 0,
@@ -102,6 +112,15 @@ export class MemoryStore implements LocalStore {
 	async reset(): Promise<void> {
 		this.snap = null;
 		this.nextMutationId = 1;
+	}
+
+	async bindDevice(deviceId: string, { newClient }: { newClient: boolean }): Promise<void> {
+		const snap = await this.ensure();
+		if (newClient) {
+			snap.clientId = newClientId();
+			snap.lastMutationId = 0;
+		}
+		snap.deviceId = deviceId;
 	}
 
 	private async ensure(): Promise<Snapshot> {

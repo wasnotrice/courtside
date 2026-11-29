@@ -14,9 +14,10 @@ are in the "Hosting" section of [`games-plan.md`](games-plan.md) and
   also gives every organization a new data id, so phones pull from scratch rather than
   trust cursors that may be ahead of the restored data.
 
-**Don't deploy before device tokens.** A deploy is public at `courtside.fly.dev`, and
-until device tokens land (stage 1 in the plan), anyone who finds it can read and change
-everything, students' names included.
+**Only the coach and one trusted scorer, for now.** A deploy is public at
+`courtside.fly.dev`, and device tokens keep strangers out, but any valid token can read
+and change everything in the organization, students' names included. Sign-in (phase 4
+in the plan) comes before anyone else uses it.
 
 ## First deploy
 
@@ -39,8 +40,34 @@ Then create the school. Programs, teams, seasons and the roster are set up in th
 fly ssh console -C '/app/bin/courtside eval "Courtside.Release.create_organization(\"Central High\")"'
 ```
 
-Open `https://courtside.fly.dev` on each phone, add it to the home screen, and open it
-from there from then on.
+Then set up each phone, below.
+
+## Setting up phones
+
+Each phone gets its own device token. Create one, named so you'll recognize it:
+
+```sh
+fly ssh console -C '/app/bin/device create "Scorer iPhone"'
+```
+
+It prints a link, `https://courtside.fly.dev/#token=…`, once; the server keeps only a
+hash. Send it privately: anyone with the link can use Courtside as that phone.
+
+On the phone, open `https://courtside.fly.dev`, add it to the home screen, and open it
+from there. It says "This phone isn't set up": paste the link and tap **Set up this
+phone**. (On an iPhone the home-screen app keeps its own storage, apart from Safari's,
+so opening the link in Safari would set up Safari, not the app.) On a phone that uses
+the browser itself, opening the link does it.
+
+```sh
+fly ssh console -C '/app/bin/device list'              # names, ids, last used
+fly ssh console -C '/app/bin/device revoke <device id>'
+```
+
+Revoking takes effect at once: the phone's next sync is refused and it asks to be set
+up again, keeping any changes it hasn't synced. Give it a new link and they sync. A
+token unused for 365 days expires. With more than one organization, `create` takes the
+organization's id after the name.
 
 **Check the backup works** before relying on it: restore it to a scratch file on the
 machine and check that the file is there.

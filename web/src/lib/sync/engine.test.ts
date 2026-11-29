@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUSH_BATCH, SyncEngine } from './engine';
-import { HttpError } from './transport';
+import { HttpError, type Transport } from './transport';
 import { MemoryStore } from './store';
 import { FakeServer } from './testing/fake-server';
 import { drill, game, play, PROGRAM, player, run, setValue } from './testing/fixtures';
@@ -155,13 +155,15 @@ describe('a single device', () => {
 		expect(server.live().players.size).toBe(PUSH_BATCH * 2 + 10);
 	});
 
-	it('a 401 keeps every pending change queued, with none rejected, and sends them later', async () => {
+	it('a 401 keeps every pending change queued and waits, without retrying, until the phone is set up', async () => {
 		vi.useFakeTimers();
 		const server = new FakeServer();
 		const { engine, transport } = await device(server);
 		const push = transport.push;
+		let pushes = 0;
 		transport.push = async () => {
-			throw new HttpError(401, 'Sign in again.');
+			pushes++;
+			throw new HttpError(401, "This phone isn't set up.");
 		};
 
 		await engine.mutate(player());
@@ -169,11 +171,18 @@ describe('a single device', () => {
 		await engine.sync();
 		expect(engine.snapshot.pending).toHaveLength(2);
 		expect(engine.snapshot.rejections).toEqual([]);
-		expect(engine.snapshot.phase).toBe('retrying');
-		expect(engine.snapshot.lastError).toBe('Sign in again.');
+		expect(engine.snapshot.phase).toBe('notSetUp');
+		expect(engine.snapshot.lastError).toBe("This phone isn't set up.");
 
+		// No backoff: a token won't start working by itself.
+		const tried = pushes;
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(pushes).toBe(tried);
+
+		// A valid token is entered.
 		transport.push = push;
-		await vi.advanceTimersByTimeAsync(5_000);
+		await engine.sync();
+		expect(engine.snapshot.phase).toBe('idle');
 		expect(engine.snapshot.pending).toHaveLength(0);
 		expect(server.live().players.size).toBe(2);
 	});
@@ -532,5 +541,154 @@ describe('games', () => {
 		transport.online = true;
 		await engine.sync();
 		expect(server.live().plays.size).toBe(40);
+	});
+});
+
+describe('a phone set up as another device', () => {
+	// The server refuses a client id from any device but its own while that one is
+	// active, and frees it once that device is revoked or expired.
+	type PushSpy = Transport & { online: boolean; pushed: number[] };
+
+	function spied(server: FakeServer): PushSpy {
+		const transport = server.transport() as PushSpy;
+		transport.pushed = [];
+		const push = transport.push.bind(transport);
+		transport.push = async (request) => {
+			transport.pushed.push(...request.mutations.map((m) => m.id));
+			return push(request);
+		};
+		return transport;
+	}
+
+	/**
+	 * Device 1 queues a change whose push reaches the server but whose pull doesn't,
+	 * so the phone doesn't know the server has it. Returns the shared store.
+	 */
+	async function unconfirmedChange(server: FakeServer) {
+		const store = new MemoryStore();
+		const transport = server.transport();
+		const first = await SyncEngine.open({ store, transport, deviceId: 'device-1' });
+		engines.push(first);
+		await first.sync();
+
+		const pull = transport.pull;
+		transport.pull = async () => {
+			throw new TypeError('Failed to fetch');
+		};
+		await first.mutate(player());
+		await first.sync();
+		first.stop();
+		transport.pull = pull;
+
+		expect(first.snapshot.pending).toHaveLength(1);
+		expect(server.live().players.size).toBe(1);
+		return { store, clientId: first.snapshot.clientId };
+	}
+
+	async function openAs(store: MemoryStore, transport: Transport, previous?: { transport: Transport }) {
+		const forgotten = { value: false };
+		const engine = await SyncEngine.open({
+			store,
+			transport,
+			deviceId: 'device-2',
+			previousDevice: previous && {
+				id: 'device-1',
+				transport: previous.transport,
+				forget: async () => void (forgotten.value = true)
+			}
+		});
+		engines.push(engine);
+		return { engine, forgotten };
+	}
+
+	it('asks the server, as the old device, what it already has, and sends only the rest under a new client id', async () => {
+		const server = new FakeServer();
+		const { store, clientId } = await unconfirmedChange(server);
+		const transport = spied(server);
+
+		const { engine, forgotten } = await openAs(store, transport, { transport: server.transport() });
+		await engine.sync();
+
+		expect(transport.pushed).toEqual([]);
+		expect(engine.snapshot.pending).toHaveLength(0);
+		expect(engine.snapshot.clientId).not.toBe(clientId);
+		expect(forgotten.value).toBe(true);
+
+		await engine.mutate(player({ name: 'Bea' }));
+		await engine.sync();
+		expect(server.live().players.size).toBe(2);
+	});
+
+	it('keeps its client id when the old device was revoked, since the server frees it', async () => {
+		const server = new FakeServer();
+		const { store, clientId } = await unconfirmedChange(server);
+		const transport = spied(server);
+		const revoked = server.transport();
+		revoked.pull = async () => {
+			throw new HttpError(401, "This phone isn't set up.");
+		};
+
+		const { engine, forgotten } = await openAs(store, transport, { transport: revoked });
+		await engine.sync();
+
+		// Resent under the same client id, so the server skips it.
+		expect(engine.snapshot.clientId).toBe(clientId);
+		expect(engine.snapshot.pending).toHaveLength(0);
+		expect(server.live().players.size).toBe(1);
+		expect(forgotten.value).toBe(true);
+	});
+
+	it("waits, sending nothing, while it can't reach the server as the old device", async () => {
+		vi.useFakeTimers();
+		const server = new FakeServer();
+		const { store, clientId } = await unconfirmedChange(server);
+		const transport = spied(server);
+		const old = server.transport();
+		old.online = false;
+
+		const { engine, forgotten } = await openAs(store, transport, { transport: old });
+		await engine.sync();
+		expect(engine.snapshot.phase).toBe('retrying');
+		expect(engine.snapshot.clientId).toBe(clientId);
+		expect(transport.pushed).toEqual([]);
+		expect(forgotten.value).toBe(false);
+
+		old.online = true;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(engine.snapshot.clientId).not.toBe(clientId);
+		expect(engine.snapshot.pending).toHaveLength(0);
+		expect(transport.pushed).toEqual([]);
+		expect(forgotten.value).toBe(true);
+	});
+
+	it("starts a new client id, keeping its queue, when it has no token for the old device", async () => {
+		const server = new FakeServer();
+		const store = new MemoryStore();
+		const transport = server.transport();
+		const first = await SyncEngine.open({ store, transport, deviceId: 'device-1' });
+		engines.push(first);
+		await first.sync();
+		transport.online = false;
+		await first.mutate(player());
+		first.stop();
+
+		const { engine } = await openAs(store, transport);
+		transport.online = true;
+		await engine.sync();
+		expect(engine.snapshot.clientId).not.toBe(first.snapshot.clientId);
+		expect(engine.snapshot.pending).toHaveLength(0);
+		expect(server.live().players.size).toBe(1);
+	});
+
+	it('keeps its client id when opened again as the same device', async () => {
+		const server = new FakeServer();
+		const store = new MemoryStore();
+		const transport = server.transport();
+		const first = await SyncEngine.open({ store, transport, deviceId: 'device-1' });
+		engines.push(first);
+		first.stop();
+		const again = await SyncEngine.open({ store, transport, deviceId: 'device-1' });
+		engines.push(again);
+		expect(again.snapshot.clientId).toBe(first.snapshot.clientId);
 	});
 });

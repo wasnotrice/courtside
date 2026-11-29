@@ -86,10 +86,11 @@ simulated phones, UI helpers), `npm run check` (types), `npm run test:e2e`.
 
 ## Next steps
 
-Getting the team on it: the "Hosting" section of `docs/games-plan.md`. The server now
-runs on SQLite and the deploy config is written (`docs/deploy.md`); next are device
-tokens, then a pilot. Then phase
-4 (accounts) and, if needed, phase 3 (Tauri). Nothing goes public without device tokens.
+Getting the team on it: the "Hosting" section of `docs/games-plan.md`. The server
+runs on SQLite, the deploy config is written (`docs/deploy.md`) and device tokens are
+in; next is deploying and a pilot with the coach and one scorer. Then phase 4
+(accounts) and, if needed, phase 3 (Tauri). Nobody beyond those two uses it before
+phase 4.
 
 Known follow-ups, not urgent:
 - Several tabs open on one device: share state through a `BroadcastChannel` or a lock.

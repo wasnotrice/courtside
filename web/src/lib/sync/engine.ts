@@ -8,13 +8,21 @@
 // `dismissRejection` and `reset`.
 
 import { apply, MutationError } from './mutators';
-import { applyPull, computeView, type View } from './replay';
+import { applyPull, computeView, TABLES, type View } from './replay';
 import { addUnique, type LocalStore } from './store';
 import { emptyState } from './types';
-import type { PokeSource, Transport } from './transport';
-import type { MutationInput, PendingMutation, Rejection, State } from './types';
+import { isUnauthorized, type PokeSource, type Transport } from './transport';
+import type { MutationInput, PendingMutation, PullResponse, Rejection, State } from './types';
 
-export type Phase = 'idle' | 'syncing' | 'retrying' | 'offline';
+const noChanges = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as PullResponse['changes'];
+
+/**
+ * `notSetUp`: the server refused this phone's device token (a 401). Pending changes
+ * stay queued, and there's no retrying on a timer, since the token won't start
+ * working by itself; the next `sync()` (after a token is entered, a poke, a
+ * reconnect or the periodic pull) tries again.
+ */
+export type Phase = 'idle' | 'syncing' | 'retrying' | 'offline' | 'notSetUp';
 
 export interface SyncSnapshot {
 	/** What the UI shows: the server's data plus this device's pending changes. */
@@ -46,6 +54,16 @@ export const PUSH_BATCH = 200;
 
 export interface EngineOptions {
 	store: LocalStore;
+	/**
+	 * The device (token) this phone syncs as. Tests may leave it out. See "switching
+	 * devices" below.
+	 */
+	deviceId?: string;
+	/**
+	 * The device this phone was set up as before, with a transport using its token,
+	 * until the switch is settled. `forget` is called once it is.
+	 */
+	previousDevice?: { id: string; transport: Transport; forget(): Promise<void> };
 	transport: Transport;
 	pokes?: PokeSource;
 	/** How often to pull while the page is visible. */
@@ -60,6 +78,8 @@ export class SyncEngine {
 	private cursor = 0;
 	private dataId: string | null = null;
 	private lastMutationId = 0;
+	/** The device the client id belongs to (LocalStore.bindDevice). */
+	private boundDevice: string | null = null;
 	private pending: PendingMutation[] = [];
 	private rejections: Rejection[] = [];
 	private offline = false;
@@ -190,7 +210,16 @@ export class SyncEngine {
 	// --- internals -------------------------------------------------------------
 
 	private async load() {
-		const snap = await this.opts.store.load();
+		const { store, deviceId, previousDevice } = this.opts;
+		let snap = await store.load();
+		if (deviceId && snap.deviceId === null) {
+			// The first device to sync claims the client id.
+			await store.bindDevice(deviceId, { newClient: false });
+			snap = await store.load();
+		} else if (deviceId && snap.deviceId === deviceId) {
+			await previousDevice?.forget();
+		}
+		this.boundDevice = snap.deviceId;
 		this.clientId = snap.clientId;
 		this.cursor = snap.cursor;
 		this.dataId = snap.dataId;
@@ -219,12 +248,55 @@ export class SyncEngine {
 		}
 	}
 
+	// --- switching devices ------------------------------------------------------
+	//
+	// The server refuses a client id from any device but the one that first pushed
+	// with it while that device is active, and frees it once that device is revoked
+	// or expired. So a phone set up as another device can't simply carry on with its
+	// client id, and starting a new one blindly would resend changes the server
+	// already has but hasn't confirmed (a push whose pull never came back).
+	//
+	// Before its first round as the new device, the engine pulls once as the old
+	// device, under the old client id: that confirms what the server has, and the
+	// rest is sent under a new client id. If the old device's token is refused, the
+	// server has freed the client id, so the phone keeps it. If the server can't be
+	// reached, the round fails and is retried, with nothing sent. Without the old
+	// device's token there's no way to ask, so it starts a new client id.
+
+	private get switching(): boolean {
+		return this.opts.deviceId !== undefined && this.boundDevice !== this.opts.deviceId;
+	}
+
+	private async settleSwitch() {
+		const { store, deviceId, previousDevice } = this.opts;
+		let newClient = true;
+		if (previousDevice && previousDevice.id === this.boundDevice) {
+			try {
+				const pull = await previousDevice.transport.pull(this.clientId, this.cursor);
+				// Only what it says about this client's changes; rows come with the next pull.
+				await this.take({ ...pull, cursor: this.cursor, data_id: this.dataId ?? pull.data_id, changes: noChanges() });
+			} catch (e) {
+				if (!isUnauthorized(e)) throw e;
+				newClient = false;
+			}
+		}
+
+		await store.bindDevice(deviceId!, { newClient });
+		const snap = await store.load();
+		this.clientId = snap.clientId;
+		this.lastMutationId = snap.lastMutationId;
+		this.boundDevice = deviceId!;
+		await previousDevice?.forget();
+	}
+
 	private async round() {
 		this.clearRetry();
 		this.phase = 'syncing';
 		this.emit();
 
 		try {
+			if (this.switching) await this.settleSwitch();
+
 			// The server reports rejections only through pull (see LocalStore.applyPull).
 			// A failed push doesn't stop the pull: one-way signal, or a push the
 			// server keeps refusing, shouldn't also cut this device off from updates.
@@ -247,16 +319,7 @@ export class SyncEngine {
 				pull = await this.opts.transport.pull(this.clientId, 0);
 			}
 
-			await this.opts.store.applyPull(pull);
-
-			this.base = applyPull(this.base, pull.changes);
-			this.cursor = pull.cursor;
-			this.dataId = pull.data_id;
-			this.lastMutationId = pull.last_mutation_id;
-			this.pending = this.pending.filter((m) => m.id > pull.last_mutation_id);
-			const rejections = [...this.rejections];
-			addUnique(rejections, pull.rejections);
-			this.rejections = rejections;
+			await this.take(pull);
 			this.lastSyncedAt = new Date();
 			if (pushError) throw pushError;
 			// A full batch went out and more are queued: go again for the rest.
@@ -268,11 +331,28 @@ export class SyncEngine {
 		} catch (e) {
 			this.failures++;
 			this.lastError = e instanceof Error ? e.message : String(e);
-			this.phase = this.offline ? 'offline' : 'retrying';
-			if (!this.offline) this.scheduleRetry();
+			if (this.offline) this.phase = 'offline';
+			else if (isUnauthorized(e)) this.phase = 'notSetUp';
+			else {
+				this.phase = 'retrying';
+				this.scheduleRetry();
+			}
 		}
 
 		this.recompute();
+	}
+
+	/** Saves a pull and takes it into memory. */
+	private async take(pull: PullResponse) {
+		await this.opts.store.applyPull(pull);
+		this.base = applyPull(this.base, pull.changes);
+		this.cursor = pull.cursor;
+		this.dataId = pull.data_id;
+		this.lastMutationId = pull.last_mutation_id;
+		this.pending = this.pending.filter((m) => m.id > pull.last_mutation_id);
+		const rejections = [...this.rejections];
+		addUnique(rejections, pull.rejections);
+		this.rejections = rejections;
 	}
 
 	private scheduleRetry() {

@@ -7,6 +7,7 @@
 		const s = app.sync.snapshot;
 		const n = s.pending.length;
 		if (s.offline) return { cls: 'warn', text: n ? `Offline (simulated) · ${n} waiting` : 'Offline (simulated)' };
+		if (s.phase === 'notSetUp') return { cls: 'warn', text: n ? `Not set up · ${n} waiting` : 'Not set up' };
 		if (s.phase === 'retrying') return { cls: 'warn', text: n ? `Offline · ${n} waiting to sync` : 'Offline' };
 		if (n) return { cls: 'busy', text: `Syncing ${n}…` };
 		if (!s.lastSyncedAt) return { cls: 'busy', text: 'Connecting…' };

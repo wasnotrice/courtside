@@ -18,13 +18,15 @@ defmodule Courtside.Sync do
   was recreated or restored and the client must pull from scratch.
 
   A client id belongs to the organization it first pushed or pulled in. Using it
-  with another organization is refused.
+  with another organization is refused. It also belongs to the device (token) that
+  first pushed with it; another device using it is refused until that device is
+  revoked, and then the next device to push with it claims it.
   """
 
   import Ecto.Query
   require Logger
 
-  alias Courtside.{Database, Repo}
+  alias Courtside.{Database, Devices, Repo}
 
   alias Courtside.Schema.{
     ChangeLogEntry,
@@ -82,30 +84,33 @@ defmodule Courtside.Sync do
      ]}
   ]
 
-  @type error :: :unknown_organization | :wrong_organization | :too_many_mutations
+  @type error ::
+          :unknown_organization | :wrong_organization | :wrong_device | :too_many_mutations
 
   def poke_topic(organization_id), do: "sync:" <> organization_id
 
   @doc """
   Processes a batch of mutations for `client_id` in `organization_id`. Returns
   the client's `last_mutation_id` after the push and any rejections for
-  mutations in the batch.
+  mutations in the batch. `device_id` is the device making the request.
   """
-  @spec push(String.t(), String.t(), [map()]) :: {:ok, map()} | {:error, error()}
-  def push(organization_id, client_id, mutations)
+  @spec push(String.t(), String.t(), [map()], String.t()) :: {:ok, map()} | {:error, error()}
+  def push(organization_id, client_id, mutations, device_id)
       when is_binary(client_id) and is_list(mutations) do
     with {:ok, org} <- cast_org(organization_id),
          :ok <- check_size(mutations),
          {:ok, result} <-
-           Database.write_transaction(fn -> push_in_transaction(org, client_id, mutations) end) do
+           Database.write_transaction(fn ->
+             push_in_transaction(org, client_id, device_id, mutations)
+           end) do
       Phoenix.PubSub.broadcast(Courtside.PubSub, poke_topic(org), :poke)
       {:ok, result}
     end
   end
 
-  defp push_in_transaction(org, client_id, mutations) do
+  defp push_in_transaction(org, client_id, device_id, mutations) do
     with {:ok, version} <- bump_version(org),
-         {:ok, last} <- lock_client(org, client_id) do
+         {:ok, last} <- lock_client(org, client_id, device_id) do
       ctx = %{organization_id: org, version: version}
       mutations = Enum.sort_by(mutations, & &1["id"])
 
@@ -137,15 +142,16 @@ defmodule Courtside.Sync do
   server's `data_id`, and the client's `last_mutation_id` and rejections since
   `cursor`.
   """
-  @spec pull(String.t(), String.t(), non_neg_integer()) :: {:ok, map()} | {:error, error()}
-  def pull(organization_id, client_id, cursor)
+  @spec pull(String.t(), String.t(), non_neg_integer(), String.t()) ::
+          {:ok, map()} | {:error, error()}
+  def pull(organization_id, client_id, cursor, device_id)
       when is_binary(client_id) and is_integer(cursor) do
     with {:ok, org} <- cast_org(organization_id) do
-      Database.read_transaction(fn -> pull_in_transaction(org, client_id, cursor) end)
+      Database.read_transaction(fn -> pull_in_transaction(org, client_id, device_id, cursor) end)
     end
   end
 
-  defp pull_in_transaction(org, client_id, cursor) do
+  defp pull_in_transaction(org, client_id, device_id, cursor) do
     meta =
       Repo.one(
         from v in OrgVersion,
@@ -153,39 +159,30 @@ defmodule Courtside.Sync do
           select: %{version: v.version, data_id: v.data_id}
       )
 
-    client =
-      Repo.one(
-        from c in Client,
-          where: c.id == ^client_id,
-          select: %{organization_id: c.organization_id, last: c.last_mutation_id}
-      )
+    client = Repo.one(client_query(client_id))
 
-    cond do
-      meta == nil ->
-        Repo.rollback(:unknown_organization)
+    with %{} <- meta || {:error, :unknown_organization},
+         :ok <- check_owner(client, org, device_id) do
+      rejections =
+        from(r in MutationRejection,
+          where: r.client_id == ^client_id and r.version > ^cursor,
+          order_by: r.mutation_id,
+          select: %{mutation_id: r.mutation_id, name: r.name, args: r.args, reason: r.reason}
+        )
+        |> Repo.all()
 
-      client != nil and client.organization_id != org ->
-        Repo.rollback(:wrong_organization)
-
-      true ->
-        rejections =
-          from(r in MutationRejection,
-            where: r.client_id == ^client_id and r.version > ^cursor,
-            order_by: r.mutation_id,
-            select: %{mutation_id: r.mutation_id, name: r.name, args: r.args, reason: r.reason}
-          )
-          |> Repo.all()
-
-        %{
-          cursor: meta.version,
-          data_id: meta.data_id,
-          last_mutation_id: if(client, do: client.last, else: 0),
-          rejections: rejections,
-          changes:
-            Map.new(@tables, fn {name, schema, fields} ->
-              {name, changed(schema, fields, org, cursor)}
-            end)
-        }
+      %{
+        cursor: meta.version,
+        data_id: meta.data_id,
+        last_mutation_id: if(client, do: client.last, else: 0),
+        rejections: rejections,
+        changes:
+          Map.new(@tables, fn {name, schema, fields} ->
+            {name, changed(schema, fields, org, cursor)}
+          end)
+      }
+    else
+      {:error, reason} -> Repo.rollback(reason)
     end
   end
 
@@ -211,7 +208,7 @@ defmodule Courtside.Sync do
     end
   end
 
-  defp lock_client(org, client_id) do
+  defp lock_client(org, client_id, device_id) do
     now = DateTime.utc_now(:second)
 
     Repo.insert_all(
@@ -220,6 +217,7 @@ defmodule Courtside.Sync do
         %{
           id: client_id,
           organization_id: org,
+          device_id: device_id,
           last_mutation_id: 0,
           inserted_at: now,
           updated_at: now
@@ -228,17 +226,47 @@ defmodule Courtside.Sync do
       on_conflict: :nothing
     )
 
-    client =
-      from(c in Client,
-        where: c.id == ^client_id,
-        select: %{organization_id: c.organization_id, last: c.last_mutation_id}
-      )
-      |> Database.lock()
-      |> Repo.one!()
+    client = client_id |> client_query() |> Database.lock() |> Repo.one!()
 
-    if client.organization_id == org,
-      do: {:ok, client.last},
-      else: {:error, :wrong_organization}
+    case check_owner(client, org, device_id) do
+      :ok ->
+        # Claim a client that has no active device: new, or its device was revoked
+        # or expired.
+        if client.device_id != device_id do
+          Repo.update_all(from(c in Client, where: c.id == ^client_id),
+            set: [device_id: device_id]
+          )
+        end
+
+        {:ok, client.last}
+
+      error ->
+        error
+    end
+  end
+
+  defp client_query(client_id) do
+    from c in Client,
+      where: c.id == ^client_id,
+      select: %{
+        organization_id: c.organization_id,
+        device_id: c.device_id,
+        last: c.last_mutation_id
+      }
+  end
+
+  # A client id belongs to one organization, and to its device while that device is
+  # active (Courtside.Devices.active?/1). A client whose device was revoked or
+  # expired is free for the next device. A new client id is free.
+  defp check_owner(nil, _org, _device_id), do: :ok
+
+  defp check_owner(client, org, device_id) do
+    cond do
+      client.organization_id != org -> {:error, :wrong_organization}
+      client.device_id in [nil, device_id] -> :ok
+      Devices.active?(client.device_id) -> {:error, :wrong_device}
+      true -> :ok
+    end
   end
 
   defp apply_mutation(client_id, %{"id" => id, "name" => name} = m, ctx) do

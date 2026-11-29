@@ -1,0 +1,121 @@
+// This phone's device token: how it proves to the server which organization it
+// syncs with (docs/games-plan.md, "Device tokens, then sign-in"). The coach sends
+// a link, https://<app>/#token=…; opening it once stores the token here. The
+// token is in the fragment, which browsers never send, so it stays out of logs.
+//
+// The organization comes from the server (GET /api/device) when the token is
+// stored, and is kept with it, so later starts work offline.
+
+import Dexie, { type EntityTable } from 'dexie';
+import { isUnauthorized } from './transport';
+
+export interface DeviceInfo {
+	/** The device's id on the server; a new token means a new device. */
+	id: string;
+	token: string;
+	organizationId: string;
+	/** What the coach called this phone, such as "Scorer iPhone". */
+	name: string;
+}
+
+/** Where the token lives: IndexedDB on the web, the keychain in the Tauri app later. */
+export interface DeviceStore {
+	load(): Promise<DeviceInfo | null>;
+	save(device: DeviceInfo): Promise<void>;
+	/**
+	 * The device this phone was set up as before, kept until the switch is settled:
+	 * the engine checks with the server, as that device, which queued changes it
+	 * already has (SyncEngine, "switching devices"). Null when there's none.
+	 */
+	loadPrevious(): Promise<DeviceInfo | null>;
+	savePrevious(device: DeviceInfo | null): Promise<void>;
+}
+
+/** What GET /api/device answers for a token. */
+export interface DeviceResponse {
+	id: string;
+	name: string;
+	organization_id: string;
+}
+
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,}$/;
+
+/**
+ * The token in a setup link (`…#token=…`), a bare fragment, or a token pasted on
+ * its own; null if there isn't one.
+ */
+export function tokenFrom(text: string): string | null {
+	const trimmed = text.trim();
+	const hash = trimmed.indexOf('#');
+	if (hash >= 0) {
+		const token = new URLSearchParams(trimmed.slice(hash + 1)).get('token');
+		return token && TOKEN_PATTERN.test(token) ? token : null;
+	}
+	return TOKEN_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+export type SetUpResult = { ok: true; device: DeviceInfo } | { ok: false; reason: string };
+
+/**
+ * Checks `token` with the server and, if it's accepted, stores it with its
+ * device's organization. A refused or unchecked token leaves the stored device
+ * as it was.
+ */
+export async function setUpDevice(
+	token: string,
+	store: DeviceStore,
+	lookUp: (token: string) => Promise<DeviceResponse>
+): Promise<SetUpResult> {
+	let response: DeviceResponse;
+	try {
+		response = await lookUp(token);
+	} catch (e) {
+		if (isUnauthorized(e)) {
+			return { ok: false, reason: "That link doesn't work. It may have been revoked; ask the coach for a new one." };
+		}
+		return { ok: false, reason: "Couldn't check the link. Open it again with a connection." };
+	}
+
+	const device = { id: response.id, token, organizationId: response.organization_id, name: response.name };
+	const replaced = await store.load();
+	// Keep the first device whose switch isn't settled: the queue's client id is its.
+	if (replaced && replaced.id !== device.id && !(await store.loadPrevious())) {
+		await store.savePrevious(replaced);
+	}
+	await store.save(device);
+	return { ok: true, device };
+}
+
+/** The device token in its own IndexedDB database, apart from any organization's data. */
+export class DexieDeviceStore implements DeviceStore {
+	private readonly db: Dexie & { device: EntityTable<DeviceInfo & { key: 'this' | 'previous' }, 'key'> };
+
+	constructor(name = 'courtside-device') {
+		this.db = new Dexie(name) as typeof this.db;
+		this.db.version(1).stores({ device: 'key' });
+	}
+
+	load(): Promise<DeviceInfo | null> {
+		return this.get('this');
+	}
+
+	async save(device: DeviceInfo): Promise<void> {
+		await this.db.device.put({ key: 'this', ...device });
+	}
+
+	loadPrevious(): Promise<DeviceInfo | null> {
+		return this.get('previous');
+	}
+
+	async savePrevious(device: DeviceInfo | null): Promise<void> {
+		if (device) await this.db.device.put({ key: 'previous', ...device });
+		else await this.db.device.delete('previous');
+	}
+
+	private async get(key: 'this' | 'previous'): Promise<DeviceInfo | null> {
+		const row = await this.db.device.get(key);
+		if (!row) return null;
+		const { id, token, organizationId, name } = row;
+		return { id, token, organizationId, name };
+	}
+}

@@ -6,17 +6,14 @@ defmodule CourtsideWeb.SyncChannel do
   """
   use CourtsideWeb, :channel
 
-  import Ecto.Query
-
-  alias Courtside.Repo
-
+  # A device may join only its own organization's topic.
   @impl true
   def join("sync:" <> org, _payload, socket) do
-    if organization?(org) do
+    if org == socket.assigns.device.organization_id do
       Phoenix.PubSub.subscribe(Courtside.PubSub, Courtside.Sync.poke_topic(org))
       {:ok, socket}
     else
-      {:error, %{reason: "unknown organization"}}
+      {:error, %{reason: "unauthorized"}}
     end
   end
 
@@ -24,15 +21,5 @@ defmodule CourtsideWeb.SyncChannel do
   def handle_info(:poke, socket) do
     push(socket, "poke", %{})
     {:noreply, socket}
-  end
-
-  defp organization?(org) do
-    case Ecto.UUID.cast(org) do
-      {:ok, id} ->
-        Repo.exists?(from v in Courtside.Schema.OrgVersion, where: v.organization_id == ^id)
-
-      :error ->
-        false
-    end
   end
 end

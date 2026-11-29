@@ -38,13 +38,13 @@ warning once. Vite serves HTTPS with a self-signed certificate
 there's no CORS to set up.
 
 The dev seed (`server/priv/repo/seeds.exs`) creates one organization with a
-girls' basketball program and a varsity team, and the app uses it by default.
-Until sign-in exists, the app's server and organization come from
-`VITE_COURTSIDE_API` (empty means the page's own address) and
-`VITE_COURTSIDE_ORG`.
+girls' basketball program and a varsity team, and a dev device whose token is
+fixed. Set up a browser by opening https://localhost:5173/#token=dev-phone-token
+once. The organization comes from the device token; the server's address comes
+from `VITE_COURTSIDE_API` (empty means the page's own address).
 
-**There's no sign-in yet, so keep the app private.** Anyone who can reach the
-dev server can read and change everything, including students' names. Don't run
+**Keep the dev server private.** Its device token is in this README, so anyone who
+can reach it can read and change everything, including students' names. Don't run
 `npm run dev -- --host` on a shared network such as school or gym Wi-Fi: Vite
 passes `/api` to Phoenix, so everyone on the network could reach the data. To
 use a real phone, go through your tailnet (below).
@@ -80,7 +80,7 @@ between them. The Sync tab shows whether storage is persistent.
 ## Deploy it
 
 [docs/deploy.md](docs/deploy.md): Fly.io, one machine, SQLite on a volume and
-Litestream backups. Not before device tokens.
+Litestream backups, and setting up phones with device tokens.
 
 ## Test it
 
@@ -94,7 +94,9 @@ cd web && npm run test:e2e  # end to end, in real browsers (needs both dev serve
 The end-to-end tests (`web/e2e/`) drive phone-sized browsers against the dev servers:
 live entry going offline and back, a film correction reaching another phone, and
 restoring a game another phone deleted. They write to the dev database and delete the
-games they make (all named "E2E …"). The first time, run `npx playwright install
+games they make (all named "E2E …"). Their phones use the dev seed's device token,
+and the live-entry tests need at least two players on the varsity roster for the
+current season; add them in the app first. The first time, run `npx playwright install
 chromium`, or set `PLAYWRIGHT_CHANNEL=chrome` to use the installed Chrome.
 
 `mix test` includes a concurrency test that runs real transactions outside the
@@ -112,7 +114,7 @@ protocol, so those tests check the sync behavior.
 ## Try the sync by hand
 
 Open the app in two browser windows, one of them private, so each one is a
-separate device. The **Sync** tab in each window shows what that device knows:
+separate device (open the dev setup link in each). The **Sync** tab in each window shows what that device knows:
 its client id, cursor, pending changes and rejections. It also has a
 **Simulate offline** switch, so you don't need DevTools. Things worth trying:
 

@@ -3,7 +3,8 @@ defmodule Courtside.SyncHelpers do
   Builders for sync tests. Mutations use string keys, as they arrive from JSON.
   """
 
-  alias Courtside.{Organizations, Sync}
+  alias Courtside.{Devices, Organizations, Repo, Sync}
+  alias Courtside.Schema.Device
 
   def uuid, do: Ecto.UUID.generate()
 
@@ -15,6 +16,7 @@ defmodule Courtside.SyncHelpers do
   """
   def org!(name \\ "Test High") do
     org = Organizations.create!(name).id
+    device!(org)
     ids = %{org: org, program: uuid(), team: uuid(), season: uuid()}
 
     push!(org, "setup-" <> org, [
@@ -34,12 +36,12 @@ defmodule Courtside.SyncHelpers do
       |> Enum.with_index(first_id)
       |> Enum.map(fn {{name, args}, id} -> mutation(id, name, args) end)
 
-    {:ok, result} = Sync.push(org, client, mutations)
+    {:ok, result} = Sync.push(org, client, mutations, device!(org))
     result
   end
 
   def pull!(org, client, cursor \\ 0) do
-    {:ok, result} = Sync.pull(org, client, cursor)
+    {:ok, result} = Sync.pull(org, client, cursor, device!(org))
     result
   end
 
@@ -66,6 +68,17 @@ defmodule Courtside.SyncHelpers do
     ])
 
     ids
+  end
+
+  @doc """
+  The id of the organization's test device, which push!/3 and pull!/3 sync as. Made
+  on first use; org!/1 makes it up front, so concurrent pushes only look it up.
+  """
+  def device!(org) do
+    case Repo.get_by(Device, organization_id: org, name: "Test phone") do
+      nil -> elem(Devices.create!(org, "Test phone"), 0).id
+      device -> device.id
+    end
   end
 
   def player(org, name \\ "Ana"), do: %{id: uuid(), program_id: org.program, name: name}
