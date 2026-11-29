@@ -37,6 +37,33 @@ The team on the other side of a game, named in free text. Courtside tracks its s
 only as team totals, never for individual opposing players.
 _Avoid_: Other team, visitor
 
+## Access
+
+**User**:
+A person who signs in to Courtside: a coach, a scorer, an athletic director. Not a
+player; players are data, users act on it.
+_Avoid_: Account, member
+
+**Role**:
+What a user may do in one program. A user can hold several in the same program:
+**Admin** (people and devices), **Coach** (all the program's data), **Games** (games
+and plays) and **Practice** (drill runs and results). Any role lets them read the
+whole program.
+_Avoid_: Permission (for the role itself), manager
+
+**Organization admin**:
+A user who can create programs and is an admin of every program in the organization.
+_Avoid_: Owner, superuser
+
+**Invite**:
+An admin adding a user to a program with roles. It emails them, and lets them sign in
+for 7 days; after their first sign-in it no longer matters.
+_Avoid_: Invitation link (there isn't one)
+
+**Sign-in code**:
+The six-digit code emailed to a user, typed into the app to sign in.
+_Avoid_: Magic link, password, OTP (in the app)
+
 ## Practice
 
 **Drill**:
@@ -144,10 +171,12 @@ reverted.
 _Avoid_: Audit log
 
 **Device**:
-A phone allowed to sync with one organization, named by the coach ("Scorer iPhone").
-It proves who it is with its device token, which comes in a setup link.
-_Avoid_: User, account (those come with sign-in)
+A phone allowed to sync with one organization, named for its user ("Maria's phone").
+It proves who it is with its device token, which signing in issues (or a setup link,
+before sign-in).
+_Avoid_: User, account
 
 **Setup link**:
-The link that gives a phone its device token, `https://<app>/#token=…`.
+The link that gives a phone its device token, `https://<app>/#token=…`, made by
+`bin/device`. Signing in is the usual way once it exists.
 _Avoid_: Invite, login link
