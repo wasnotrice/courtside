@@ -10,7 +10,7 @@
 	import PracticeView from './PracticeView.svelte';
 	import ProgramSetup from './ProgramSetup.svelte';
 	import RosterView from './RosterView.svelte';
-	import SetUpPhone from './SetUpPhone.svelte';
+	import SignIn from './SignIn.svelte';
 	import SyncInspector from './SyncInspector.svelte';
 
 	/** `notice`: why a setup link opened at startup didn't work. */
@@ -34,7 +34,7 @@
 <div class="wrap-app">
 	{#if app.sync.snapshot.phase === 'notSetUp' && app.tab !== 'sync'}
 		<!-- The server refused this phone's token: revoked, or expired. -->
-		<SetUpPhone waiting={app.sync.snapshot.pending.length} />
+		<SignIn waiting={app.sync.snapshot.pending.length} />
 	{:else if !app.program && app.tab !== 'sync'}
 		<ProgramSetup />
 	{:else if app.tab === 'today' && app.runId && app.view.runs.has(app.runId)}

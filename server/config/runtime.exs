@@ -51,6 +51,22 @@ if config_env() == :prod do
 
   config :courtside, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
+  # Sign-in codes go out through Postmark. Without its key the server still runs, but
+  # asking for a code is refused (Courtside.SignIn), so codes never end up in logs.
+  case System.get_env("POSTMARK_API_KEY") do
+    key when key in [nil, ""] ->
+      config :courtside, Courtside.Mailer, adapter: Swoosh.Adapters.Local
+      config :courtside, :mail_ready, false
+
+    key ->
+      config :courtside, Courtside.Mailer, adapter: Swoosh.Adapters.Postmark, api_key: key
+      config :swoosh, :api_client, Swoosh.ApiClient.Req
+  end
+
+  if from = System.get_env("MAIL_FROM_ADDRESS") do
+    config :courtside, :mail_from, {"Courtside", from}
+  end
+
   config :courtside, CourtsideWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     http: [

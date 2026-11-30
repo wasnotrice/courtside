@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { start } from '$lib/sync/index.svelte';
 	import App from '$lib/ui/App.svelte';
-	import SetUpPhone from '$lib/ui/SetUpPhone.svelte';
+	import SignIn from '$lib/ui/SignIn.svelte';
 
 	const ready = start();
 </script>
@@ -10,7 +10,7 @@
 	<p class="muted" style="padding-top: 24px">Loading…</p>
 {:then startup}
 	{#if startup.kind === 'setUp'}
-		<main class="wrap-app"><SetUpPhone reason={startup.reason} /></main>
+		<main class="wrap-app"><SignIn reason={startup.reason} /></main>
 	{:else}
 		<App sync={startup.sync} notice={startup.notice} />
 	{/if}

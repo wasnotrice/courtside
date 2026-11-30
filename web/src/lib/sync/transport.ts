@@ -5,7 +5,7 @@
 // and socket connection. The server takes the organization from the token.
 
 import { Socket } from 'phoenix';
-import type { DeviceResponse } from './device';
+import type { DeviceResponse, SignInResponse } from './device';
 import type { HistoryEntry, PullResponse, PushRequest, PushResponse } from './types';
 
 export interface Transport {
@@ -74,15 +74,33 @@ export class HttpTransport implements Transport {
 	}
 }
 
+/** Asks the server to email a sign-in code (POST /api/sign-in/code). No token needed. */
+export function requestSignInCode(baseUrl: string, email: string): Promise<unknown> {
+	return post(baseUrl, '/api/sign-in/code', { email });
+}
+
+/** Trades a sign-in code for a device token (POST /api/sign-in/verify). No token needed. */
+export function verifySignInCode(baseUrl: string, email: string, code: string): Promise<SignInResponse> {
+	return post(baseUrl, '/api/sign-in/verify', { email, code });
+}
+
+function post<T>(baseUrl: string, path: string, body: unknown): Promise<T> {
+	return request(baseUrl, null, path, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(body)
+	});
+}
+
 /** The device a token belongs to (GET /api/device), to learn its organization. */
 export function lookUpDevice(baseUrl: string, token: string): Promise<DeviceResponse> {
 	return request(baseUrl, token, '/api/device', { method: 'GET' });
 }
 
-async function request<T>(baseUrl: string, token: string, path: string, init: RequestInit, timeoutMs = 10_000): Promise<T> {
+async function request<T>(baseUrl: string, token: string | null, path: string, init: RequestInit, timeoutMs = 10_000): Promise<T> {
 	const response = await fetch(baseUrl + path, {
 		...init,
-		headers: { ...init.headers, authorization: `Bearer ${token}` },
+		headers: { ...init.headers, ...(token ? { authorization: `Bearer ${token}` } : {}) },
 		signal: AbortSignal.timeout(timeoutMs)
 	});
 	const body = await response.json().catch(() => ({}));

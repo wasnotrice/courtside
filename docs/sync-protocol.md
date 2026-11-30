@@ -101,6 +101,23 @@ as a link, `https://<app>/#token=…`. The token is in the fragment, which brows
 never send, so it stays out of logs; the app stores it and clears it from the address
 bar.
 
+## Signing in
+
+A phone without a token signs in by emailed code, through two endpoints that need no
+token:
+
+- `POST /api/sign-in/code {email}` answers `{"status": "Check your email."}` for any
+  address, and emails a six-digit code only if that address may sign in (invited in the
+  last 7 days or signed in before, with a role or an organization to administer). 503
+  when the server can't send email.
+- `POST /api/sign-in/verify {email, code}` answers `{token, device: {id, name,
+  organization_id}}` for the newest live code (10 minutes, once, 5 tries), creating a
+  device named for the user ("Maria's phone") in their organization. 401 for a wrong,
+  used or expired code.
+
+The phone then stores the token as it does a setup link's, keeping the device it
+replaces until the switch is settled (see "Device tokens").
+
 ## Users and roles
 
 A device can belong to a user (`Courtside.Accounts`), who holds roles per program:

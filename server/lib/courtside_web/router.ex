@@ -13,6 +13,17 @@ defmodule CourtsideWeb.Router do
     pipe_through :api
 
     get "/health", AppController, :health
+
+    # How a phone gets a device token.
+    post "/sign-in/code", SignInController, :code
+    post "/sign-in/verify", SignInController, :verify
+  end
+
+  # Dev only: the emails the server sent (sign-in codes), at /dev/mailbox.
+  if Application.compile_env(:courtside, :dev_routes) do
+    scope "/dev" do
+      forward "/mailbox", Plug.Swoosh.MailboxPreview
+    end
   end
 
   # Everything else needs a device token, and works in the token's organization.

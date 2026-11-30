@@ -1,12 +1,14 @@
-# Seeds the dev database with one organization, one program and one team, and a
-# device whose token is fixed, so dev phones and the e2e tests can open
+# Seeds the dev database with one organization, one program and one team, a dev user
+# with every role (dev@example.com, an organization admin who can always sign in;
+# codes appear at http://localhost:4000/dev/mailbox), and that user's device with a
+# fixed token, so dev phones and the e2e tests can open
 # https://localhost:5173/#token=dev-phone-token. Never use this in production.
 #
 #     mix run priv/repo/seeds.exs
 #
 # Running it again does nothing.
 
-alias Courtside.{Devices, Organizations, Repo, Sync}
+alias Courtside.{Accounts, Devices, Organizations, Repo, Sync}
 alias Courtside.Schema.Organization
 
 org = "c0000000-0000-4000-8000-000000000001"
@@ -17,7 +19,10 @@ dev_token = "dev-phone-token"
 
 unless Repo.get(Organization, org) do
   Organizations.create!("Courtside High", org)
-  {device, _} = Devices.create!(org, "Dev phone", token: dev_token)
+  {:ok, dev} = Accounts.create_user("dev@example.com", "Dev Coach")
+  :ok = Accounts.make_org_admin(dev, org)
+  dev |> Accounts.invited!() |> Accounts.signed_in!()
+  {device, _} = Devices.create!(org, "Dev phone", token: dev_token, user: dev)
 
   # Through push, so the rows get versions like any other change.
   {:ok, %{rejections: []}} =
@@ -38,6 +43,10 @@ unless Repo.get(Organization, org) do
       ],
       device.id
     )
+
+  # Creating the program made the dev user its admin and coach; add the rest.
+  :ok = Accounts.grant(dev, program, [:games, :practice])
 end
 
-IO.puts("Set up a dev phone by opening https://localhost:5173/#token=#{dev_token}")
+IO.puts("Set up a dev phone by opening https://localhost:5173/#token=#{dev_token},")
+IO.puts("or sign in as dev@example.com with the code from http://localhost:4000/dev/mailbox.")

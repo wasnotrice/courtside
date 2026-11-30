@@ -1,10 +1,17 @@
 // The UI's entry point to sync. Components read `sync.snapshot` (reactive) and
 // call the engine's methods; they never touch the store or transport.
 
-import { DexieDeviceStore, setUpDevice, tokenFrom, type DeviceInfo } from './device';
+import { DexieDeviceStore, requestCode, setUpDevice, signIn, tokenFrom, type DeviceInfo } from './device';
 import { DexieStore } from './dexie-store';
 import { SyncEngine, type SyncSnapshot } from './engine';
-import { HttpTransport, lookUpDevice, PhoenixPokes, type ServerConfig } from './transport';
+import {
+	HttpTransport,
+	lookUpDevice,
+	PhoenixPokes,
+	requestSignInCode,
+	verifySignInCode,
+	type ServerConfig
+} from './transport';
 import type { HistoryEntry } from './types';
 
 export type { MutateResult, Phase, SyncSnapshot } from './engine';
@@ -75,6 +82,21 @@ export interface Sync {
 	readonly persisted: boolean | null;
 	/** A row's change log, newest first, from the server. Fails without a connection. */
 	history(table: string, key: string): Promise<HistoryEntry[]>;
+}
+
+/** Asks for a sign-in code by email. Returns why it couldn't, or null: check your email. */
+export async function askForCode(email: string): Promise<string | null> {
+	const result = await requestCode(email, (e) => requestSignInCode(baseUrl, e));
+	return result.ok ? null : result.reason;
+}
+
+/**
+ * Signs this phone in with an emailed code. Returns why it didn't work, or null once
+ * the device token is stored; reload then, to sync with it.
+ */
+export async function enterCode(email: string, code: string): Promise<string | null> {
+	const result = await signIn(email, code, deviceStore, (e, c) => verifySignInCode(baseUrl, e, c));
+	return result.ok ? null : result.reason;
 }
 
 /** Opens the device's local data and starts syncing. Called once, by start(). */

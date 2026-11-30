@@ -55,7 +55,7 @@ defmodule Courtside.Accounts do
   """
   @spec grant(User.t(), String.t(), [role()]) :: :ok | {:error, :other_organization}
   def grant(%User{} = user, program_id, roles) do
-    org = organization_of!(program_id)
+    org = program_organization!(program_id)
     now = DateTime.utc_now(:second)
 
     rows =
@@ -135,7 +135,7 @@ defmodule Courtside.Accounts do
 
       new_scope!(user)
 
-      org = organization_of!(program_id)
+      org = program_organization!(program_id)
       if no_roles?(user, org), do: Devices.revoke_all(user.id, org)
     end)
 
@@ -175,6 +175,13 @@ defmodule Courtside.Accounts do
     end
   end
 
+  @doc """
+  The organization the user belongs to (through their roles, or as its admin), or nil
+  if none. One for now (docs/games-plan.md, "People and roles").
+  """
+  @spec organization_of(User.t()) :: String.t() | nil
+  def organization_of(%User{} = user), do: user |> organizations() |> List.first()
+
   @spec get_user!(String.t()) :: User.t()
   def get_user!(id), do: Repo.get!(User, id)
 
@@ -205,6 +212,10 @@ defmodule Courtside.Accounts do
   # The organizations the user belongs to: those of their programs and the ones they
   # administer. One, for now (docs/games-plan.md, "People and roles").
   defp check_organization(user, org) do
+    if Enum.all?(organizations(user), &(&1 == org)), do: :ok, else: {:error, :other_organization}
+  end
+
+  defp organizations(user) do
     from_roles =
       from(r in ProgramRole,
         join: p in Program,
@@ -216,11 +227,10 @@ defmodule Courtside.Accounts do
     from_admin =
       from(a in OrganizationAdmin, where: a.user_id == ^user.id, select: a.organization_id)
 
-    orgs = Repo.all(union(from_roles, ^from_admin))
-    if Enum.all?(orgs, &(&1 == org)), do: :ok, else: {:error, :other_organization}
+    Repo.all(union(from_roles, ^from_admin))
   end
 
-  defp organization_of!(program_id),
+  defp program_organization!(program_id),
     do: Repo.one!(from p in Program, where: p.id == ^program_id, select: p.organization_id)
 
   defp no_roles?(user, org) do
