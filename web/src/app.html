@@ -14,6 +14,10 @@
 		/>
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<!-- Opens as an app from the home screen on every iOS version, not only 26 and later,
+		     and lets Android install it (docs/research/pwa-limits.md). -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<meta name="apple-mobile-web-app-title" content="Courtside" />
 		%sveltekit.head%
 	</head>
 	<body>

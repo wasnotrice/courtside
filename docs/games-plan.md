@@ -16,9 +16,10 @@ Three phases, with two spikes between the first and second:
 **Status:** phase 1, the spikes and phase 2 are done, and so are device tokens (stage 1
 of "Hosting" below). Courtside is deployed, and the pilot with the coach and one scorer
 has been under way since 2026-11-29. Sign-in (phase 4) is done: since its launch every
-phone signs in by emailed code. Next is the Tauri app (phase 3), before the pilot grows
-much. Where what was built differs
-from the plan, the sections below say so.
+phone signs in by emailed code. The Tauri app (phase 3) waits for a reason to build it
+(see "Phase 3"): on iOS 26 and later the home-screen web app already keeps its data,
+keeps the screen awake and syncs ([`research/pwa-limits.md`](research/pwa-limits.md)).
+Where what was built differs from the plan, the sections below say so.
 
 The terms used here are defined in [`GLOSSARY.md`](../GLOSSARY.md). The decision to
 scope data by organization is
@@ -679,6 +680,21 @@ tokens and a deploy guide.
 
 ## Phase 3: Tauri mobile app
 
+**On hold since 2026-11-30.** The research in
+[`research/pwa-limits.md`](research/pwa-limits.md) found that on iOS 26 and later a
+home-screen web app with persistent storage covers Courtside's real risks: its data
+isn't subject to Safari's 7-day deletion, the screen stays awake (iOS 18.4 and later),
+and sync only needs the app open. The web app now has a manifest, so it opens as an app
+on older iOS too, and keeping the screen awake retries on the next tap. Tauri's gains
+are mostly onboarding (an App Store install instead of Share → Add to Home Screen),
+storage that doesn't depend on Safari's rules or the home-screen icon, and a native
+keep-awake. Start this phase when one of these happens:
+
+- the pilot loses data the web app should have kept, or a phone's storage isn't
+  persisted;
+- the screen sleeps mid-game despite the wake lock;
+- onboarding by Share → Add to Home Screen is what holds the pilot back from growing.
+
 Courtside ships as a Tauri 2 app for iOS (and Android if wanted), wrapping the same
 static SvelteKit build. The steps depend on the spike's findings; the outline:
 
@@ -698,8 +714,8 @@ static SvelteKit build. The steps depend on the spike's findings; the outline:
   builds that don't expire; it needs App Review once and a request to Apple. Decide at
   the start of this phase.
 - **The app reaches the public server** (`courtside-app.fly.dev`) and signs in as in
-  phase 4. It comes after phase 4, before the pilot grows much: installing an app and
-  then signing in is the onboarding the home-screen web app can't give.
+  phase 4. Installing an app and then signing in is the onboarding the home-screen web
+  app can't give.
 
 From the spike:
 - **Safe areas:** `viewport-fit=cover` and `env(safe-area-inset-*)` padding; the header
@@ -834,9 +850,9 @@ Every merge to main deploys, so each step must be safe on its own:
    Postmark will email them; after, `bin/device revoke` tidies the pilot devices away.
    Then sign-in is required, and the pilot can grow.
 
-Then phase 3 (Tauri), before the pilot grows much: installing an app and signing in is
-the onboarding that the home-screen web app can't give. Until then the home-screen
-experience gets no more work beyond the invite email's few lines.
+Then phase 3 (Tauri), when one of its triggers happens (see "Phase 3"). Until then the
+home-screen web app is how phones use Courtside: it has a manifest, and keeps the
+screen awake during entry and live games.
 
 ---
 

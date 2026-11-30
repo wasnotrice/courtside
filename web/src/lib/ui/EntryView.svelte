@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { rolesNeeded } from '$lib/sync/permissions';
 	import { onMount } from 'svelte';
+	import { keepScreenAwake } from './awake';
 	import { getApp } from './context.svelte';
 	import {
 		beats,
@@ -74,7 +75,8 @@
 
 	onMount(() => {
 		sel = list.find((p) => !rs.has(p.id))?.id ?? null;
-		keepAwake();
+		// So the phone doesn't sleep between players.
+		return keepScreenAwake();
 	});
 
 	/** Saves what's typed for the selected player. False if it was refused. */
@@ -193,20 +195,6 @@
 		}
 	}
 
-	// Screen wake lock, so the phone doesn't sleep between players.
-	let wakeLock: WakeLockSentinel | null = null;
-	async function keepAwake() {
-		try {
-			if (navigator.wakeLock && !wakeLock) {
-				wakeLock = await navigator.wakeLock.request('screen');
-				wakeLock.addEventListener('release', () => (wakeLock = null));
-			}
-		} catch {
-			// Not supported or not allowed; the app works without it.
-		}
-	}
-	$effect(() => () => void wakeLock?.release());
-
 	// Sheets: change everyone's setup, or remove the run.
 	let sheet = $state<'setup' | 'delete' | null>(null);
 	let setupDraft = $state('');
@@ -238,7 +226,7 @@
 	const dotOK = $derived(!!selected && drill.kind !== 'makes');
 </script>
 
-<svelte:window {onkeydown} onvisibilitychange={() => document.visibilityState === 'visible' && keepAwake()} />
+<svelte:window {onkeydown} />
 
 <header class="top">
 	<div class="row"><button class="back" onclick={back}>‹ Practice</button><StatusPill /></div>

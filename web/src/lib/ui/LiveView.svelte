@@ -3,6 +3,7 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 <script lang="ts">
 	import { rolesNeeded } from '$lib/sync/permissions';
 	import { onMount } from 'svelte';
+	import { keepScreenAwake } from './awake';
 	import { FOUL_TYPES, type FoulType, type Stat } from '$lib/sync/basketball';
 	import type { Play, Player } from '$lib/sync/types';
 	import {
@@ -87,7 +88,8 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 
 	onMount(() => {
 		period = currentPeriod(plays);
-		keepAwake();
+		// So the phone doesn't sleep during the game.
+		return keepScreenAwake();
 	});
 
 	const us = $derived({ fouls: teamFouls(plays, rules, 'us', period), bonus: bonusFor(plays, rules, 'them', period) });
@@ -240,20 +242,6 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 		sheet = null;
 	}
 
-	// Screen wake lock, so the phone doesn't sleep during the game.
-	let wakeLock: WakeLockSentinel | null = null;
-	async function keepAwake() {
-		try {
-			if (navigator.wakeLock && !wakeLock) {
-				wakeLock = await navigator.wakeLock.request('screen');
-				wakeLock.addEventListener('release', () => (wakeLock = null));
-			}
-		} catch {
-			// Not supported or not allowed; the screen works without it.
-		}
-	}
-	$effect(() => () => void wakeLock?.release());
-
 	const FOUL_TYPE_LABEL: Record<FoulType, string> = {
 		personal: 'Personal',
 		offensive: 'Offensive',
@@ -274,7 +262,6 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 	const shooterOf = $derived(followUp?.play.player_id ?? null);
 </script>
 
-<svelte:window onvisibilitychange={() => document.visibilityState === 'visible' && keepAwake()} />
 
 <GameHeader {game} score={box.score}>
 	<div class="row">
