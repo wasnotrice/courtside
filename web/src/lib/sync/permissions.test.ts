@@ -17,7 +17,7 @@ describe('what a scope allows in a program', () => {
 		expect([allows(admin, 'p', 'program'), allows(admin, 'p', 'games'), allows(admin, 'p', 'practice')]).toEqual([false, false, false]);
 	});
 
-	it('nothing in another program; everything for a device without a user', () => {
+	it('nothing in another program; everything with no scope yet', () => {
 		expect(allows(scope({ p: ['coach'] }), 'q', 'games')).toBe(false);
 		expect(allows(scope({}, true), 'q', 'games')).toBe(false);
 		expect(allows(null, 'q', 'program')).toBe(true);

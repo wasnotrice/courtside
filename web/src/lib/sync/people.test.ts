@@ -5,7 +5,7 @@ import type { Scope } from './types';
 const scope = (roles: Scope['roles'], org_admin = false): Scope => ({ id: 's', org_admin, roles });
 
 describe('who manages people', () => {
-	it('admins of a program, organization admins, and devices without a user', () => {
+	it('admins of a program, organization admins, and a phone with no scope yet', () => {
 		expect(administers(scope({ p1: ['admin'] }), 'p1')).toBe(true);
 		expect(administers(scope({ p1: ['coach', 'games'] }), 'p1')).toBe(false);
 		expect(administers(scope({ p1: ['admin'] }), 'p2')).toBe(false);

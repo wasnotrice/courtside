@@ -10,7 +10,7 @@ export type SignOutResult = { ok: true } | { ok: false; reason: string };
 export interface SignOutSteps {
 	/**
 	 * Revokes each device token this phone holds: its own, and any kept from a switch
-	 * to another device (which may be a token with full access).
+	 * to another device (which may be another user's, or a pilot device's).
 	 */
 	revocations: (() => Promise<void>)[];
 	/** Deletes this organization's local data, pending changes included. */

@@ -52,17 +52,26 @@ defmodule CourtsideWeb.AccessTest do
              pulled["scope"]
   end
 
-  test "an organization admin, and a device without a user, see every program",
-       %{org: org, girl: girl, boy: boy} do
+  test "an organization admin sees every program", %{org: org, girl: girl, boy: boy} do
     {_user, admin} = user_conn(org.org, %{}, org_admin: true)
     assert ids(pull(admin)["changes"]["players"]) == Enum.sort([girl.id, boy.id])
     assert %{"org_admin" => true} = pull(admin)["scope"]
+  end
 
+  # The pilot's devices, from before sign-in: the phone asks its user to sign in.
+  test "a device without a user is refused everywhere", %{org: org} do
     {_, token} = Devices.create!(org.org, "Pilot phone")
     pilot = put_req_header(build_conn(), "authorization", "Bearer " <> token)
-    pulled = pull(pilot)
-    assert ids(pulled["changes"]["players"]) == Enum.sort([girl.id, boy.id])
-    assert pulled["scope"] == nil
+
+    assert pilot |> get(~p"/api/pull?client_id=pilot&cursor=0") |> json_response(401)
+
+    assert pilot
+           |> post(~p"/api/push", %{client_id: "pilot", mutations: []})
+           |> json_response(401)
+
+    assert pilot |> get(~p"/api/device") |> json_response(401)
+    assert pilot |> get(~p"/api/account") |> json_response(401)
+    assert pilot |> get(~p"/api/programs/#{org.program}/people") |> json_response(401)
   end
 
   test "history is readable for rows in the user's programs, and names who made each change",

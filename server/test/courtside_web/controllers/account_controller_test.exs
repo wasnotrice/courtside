@@ -58,16 +58,6 @@ defmodule CourtsideWeb.AccountControllerTest do
     assert conn |> delete(~p"/api/devices/#{uuid()}") |> json_response(403)
   end
 
-  test "a device without a user sees only itself", %{org: org} do
-    {pilot, token} = Devices.create!(org.org, "Pilot phone")
-    conn = put_req_header(build_conn(), "authorization", "Bearer " <> token)
-
-    pilot_id = pilot.id
-
-    assert %{"user" => nil, "devices" => [%{"id" => ^pilot_id, "current" => true}]} =
-             conn |> get(~p"/api/account") |> json_response(200)
-  end
-
   test "a blank name is refused", %{conn: conn, ipad: ipad} do
     assert %{"error" => _} =
              conn |> patch(~p"/api/devices/#{ipad.id}", %{name: "  "}) |> json_response(400)

@@ -19,9 +19,12 @@ defmodule CourtsideWeb.SyncSocketTest do
   defp token_protocol(token), do: "base64url.bearer.phx." <> Base.encode64(token, padding: false)
 
   test "the socket accepts the device token the channels client sends, and nothing else" do
-    {_, token} = Courtside.Devices.create!(org!().org, "Coach's phone")
+    org = org!().org
+    {_, token} = admin_device!(org)
+    {_, pilot} = Courtside.Devices.create!(org, "Pilot phone")
 
     assert open_socket(["phoenix", token_protocol(token)]).status != 403
+    assert open_socket(["phoenix", token_protocol(pilot)]).status == 403
     assert open_socket(["phoenix", token_protocol("nope")]).status == 403
     assert open_socket(["phoenix"]).status == 403
   end

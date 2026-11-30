@@ -6,7 +6,7 @@ defmodule Courtside.Release do
 
       fly ssh console -C '/app/bin/courtside eval "Courtside.Release.create_organization(\\"Central High\\")"'
 
-  Devices are managed with `bin/device` and people with `bin/user`
+  Devices are listed and revoked with `bin/device`, and people managed with `bin/user`
   (`rel/overlays/bin/`), which call the functions here.
   """
 
@@ -50,31 +50,6 @@ defmodule Courtside.Release do
     end)
   end
 
-  @doc """
-  Creates a device and prints its link, which holds the token: opening it once sets
-  up a phone. The token is shown only now. With one organization it's used;
-  otherwise pass the organization's id.
-  """
-  def create_device(name, organization_id \\ nil) do
-    with_repo(fn ->
-      case pick_organization(organization_id) do
-        {:error, message} ->
-          fail(message)
-
-        {:ok, org} ->
-          {device, token} = Devices.create!(org, name)
-
-          IO.puts("""
-          Created #{device.name} (#{device.id}). Open this link on the phone, once:
-
-            #{base_url()}/#token=#{token}
-
-          Send it privately: anyone with the link can use Courtside as this phone.\
-          """)
-      end
-    end)
-  end
-
   @doc "Lists devices with when each last synced."
   def list_devices do
     with_repo(fn ->
@@ -107,9 +82,10 @@ defmodule Courtside.Release do
            :ok <- maybe_org_admin(user, org_admin, organization_id) do
         Accounts.invited!(user)
 
-        IO.puts(
-          "Created #{user.name} <#{user.email}>#{if org_admin, do: ", organization admin"}."
-        )
+        IO.puts("""
+        Created #{user.name} <#{user.email}>#{if org_admin, do: ", organization admin"}.
+        No email was sent: they sign in at #{base_url()} with #{user.email} within 7 days.\
+        """)
       else
         {:error, message} -> fail(message)
       end

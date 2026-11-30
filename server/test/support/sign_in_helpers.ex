@@ -27,6 +27,20 @@ defmodule Courtside.SignInHelpers do
     on_exit(fn -> Application.delete_env(:courtside, :mail_ready) end)
   end
 
+  @doc "Removes the sender address for this test, as in production without MAIL_FROM_ADDRESS."
+  def no_sender do
+    original = Application.fetch_env!(:courtside, :mail_from)
+    Application.delete_env(:courtside, :mail_from)
+    on_exit(fn -> Application.put_env(:courtside, :mail_from, original) end)
+  end
+
+  @doc "Makes the sender address blank for this test, as with MAIL_FROM_ADDRESS set to \"\"."
+  def blank_sender do
+    original = Application.fetch_env!(:courtside, :mail_from)
+    Application.put_env(:courtside, :mail_from, {"Courtside", " "})
+    on_exit(fn -> Application.put_env(:courtside, :mail_from, original) end)
+  end
+
   @doc "Makes every delivery fail for this test, as when Postmark refuses a message."
   def mail_failing do
     original = Application.fetch_env!(:courtside, Courtside.Mailer)

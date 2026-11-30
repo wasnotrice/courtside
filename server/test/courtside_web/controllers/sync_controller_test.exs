@@ -13,7 +13,7 @@ defmodule CourtsideWeb.SyncControllerTest do
 
   # A conn carrying a new device token for `org`.
   defp device_conn(org, name \\ "Coach's phone") do
-    {_, token} = Courtside.Devices.create!(org, name)
+    {_, token} = admin_device!(org, name)
     put_req_header(build_conn(), "authorization", "Bearer " <> token)
   end
 
@@ -154,7 +154,7 @@ defmodule CourtsideWeb.SyncControllerTest do
 
   describe "device tokens" do
     test "push, pull, history and device need a valid token", %{org: org} do
-      {device, token} = Courtside.Devices.create!(org.org, "Lost phone")
+      {device, token} = admin_device!(org.org, "Lost phone")
       :ok = Courtside.Devices.revoke(device.id)
 
       for auth <- [nil, "Bearer nope", "Bearer " <> token, token] do
@@ -167,7 +167,7 @@ defmodule CourtsideWeb.SyncControllerTest do
               get(conn, ~p"/api/history?table=players&key=x"),
               get(conn, ~p"/api/device")
             ] do
-          assert %{"error" => "This phone isn't set up."} = json_response(conn, 401)
+          assert %{"error" => "Sign in on this phone."} = json_response(conn, 401)
         end
       end
 
@@ -175,7 +175,7 @@ defmodule CourtsideWeb.SyncControllerTest do
     end
 
     test "the device endpoint names the token's device and organization", %{org: org} do
-      {device, token} = Courtside.Devices.create!(org.org, "Scorer's iPhone")
+      {device, token} = admin_device!(org.org, "Scorer's iPhone")
       id = device.id
       org_id = org.org
 
@@ -188,7 +188,7 @@ defmodule CourtsideWeb.SyncControllerTest do
 
     test "a client id belongs to the device that first pushed with it, until that device is revoked",
          %{org: org} do
-      {first, token} = Courtside.Devices.create!(org.org, "Old phone")
+      {first, token} = admin_device!(org.org, "Old phone")
       first_conn = put_req_header(build_conn(), "authorization", "Bearer " <> token)
       second_conn = device_conn(org.org, "New phone")
       push = %{client_id: "phone", mutations: [%{id: 1, name: "player.put", args: player(org)}]}
@@ -212,7 +212,7 @@ defmodule CourtsideWeb.SyncControllerTest do
 
     test "an expired device's client id goes to the next device, like a revoked one's",
          %{org: org} do
-      {old, token} = Courtside.Devices.create!(org.org, "Old phone")
+      {old, token} = admin_device!(org.org, "Old phone")
       old_conn = put_req_header(build_conn(), "authorization", "Bearer " <> token)
       push = %{client_id: "phone", mutations: [%{id: 1, name: "player.put", args: player(org)}]}
       old_conn |> post(~p"/api/push", push) |> json_response(200)
@@ -229,6 +229,39 @@ defmodule CourtsideWeb.SyncControllerTest do
                device_conn(org.org, "Same phone, new token")
                |> get(~p"/api/pull?client_id=phone")
                |> json_response(200)
+    end
+
+    # Launch: a pilot device (no user) is refused, its phone signs in as a new device and
+    # sends the rest of its queue under the same client id, skipping what was applied.
+    test "a device without a user leaves its client id, and queue, to the phone's signed-in device",
+         %{org: org} do
+      {pilot, pilot_token} = Courtside.Devices.create!(org.org, "Pilot phone")
+      [ana, bea] = [player(org, "Ana"), player(org, "Bea")]
+      queue = [%{id: 1, name: "player.put", args: ana}, %{id: 2, name: "player.put", args: bea}]
+
+      # Before launch the pilot device pushed the first change, but never heard back.
+      {:ok, _} = Sync.push(org.org, "phone", [mutation(1, "player.put", ana)], pilot.id)
+
+      pilot_conn = put_req_header(build_conn(), "authorization", "Bearer " <> pilot_token)
+      assert pilot_conn |> get(~p"/api/pull?client_id=phone") |> json_response(401)
+
+      signed_in = device_conn(org.org, "Pilot phone, signed in")
+
+      assert %{"last_mutation_id" => 1} =
+               signed_in |> get(~p"/api/pull?client_id=phone") |> json_response(200)
+
+      assert %{"last_mutation_id" => 2, "rejections" => []} =
+               signed_in
+               |> post(~p"/api/push", %{client_id: "phone", mutations: queue})
+               |> json_response(200)
+
+      players =
+        signed_in
+        |> get(~p"/api/pull?client_id=phone")
+        |> json_response(200)
+        |> get_in(["changes", "players"])
+
+      assert players |> Enum.map(& &1["name"]) |> Enum.sort() == ["Ana", "Bea"]
     end
   end
 end

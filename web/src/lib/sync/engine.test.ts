@@ -163,7 +163,7 @@ describe('a single device', () => {
 		let pushes = 0;
 		transport.push = async () => {
 			pushes++;
-			throw new HttpError(401, "This phone isn't set up.");
+			throw new HttpError(401, "Sign in on this phone.");
 		};
 
 		await engine.mutate(player());
@@ -172,7 +172,7 @@ describe('a single device', () => {
 		expect(engine.snapshot.pending).toHaveLength(2);
 		expect(engine.snapshot.rejections).toEqual([]);
 		expect(engine.snapshot.phase).toBe('notSetUp');
-		expect(engine.snapshot.lastError).toBe("This phone isn't set up.");
+		expect(engine.snapshot.lastError).toBe("Sign in on this phone.");
 
 		// No backoff: a token won't start working by itself.
 		const tried = pushes;
@@ -625,7 +625,7 @@ describe('a phone set up as another device', () => {
 		const transport = spied(server);
 		const revoked = server.transport();
 		revoked.pull = async () => {
-			throw new HttpError(401, "This phone isn't set up.");
+			throw new HttpError(401, "Sign in on this phone.");
 		};
 
 		const { engine, forgotten } = await openAs(store, transport, { transport: revoked });
@@ -737,7 +737,7 @@ describe('access from the server', () => {
 		expect(server.live().players.size).toBe(1);
 	});
 
-	it('a device without a user has full access', async () => {
+	it('with no scope yet, every change is allowed', async () => {
 		const server = new FakeServer();
 		const { engine } = await device(server);
 		expect(engine.snapshot.scope).toBeNull();

@@ -25,7 +25,7 @@ export class FakeServer {
 	version = 0;
 	/** Changes when the fake server's data is "restored" (see restore()). */
 	dataId = crypto.randomUUID();
-	/** What pull reports as the user's scope; null is a device without a user. */
+	/** What pull reports as the user's scope; null, as before sign-in, by default. */
 	scope: Scope | null = null;
 	private tables = Object.fromEntries(TABLES.map((t) => [t, new Map()])) as unknown as Tables;
 	private clients = new Map<string, number>();

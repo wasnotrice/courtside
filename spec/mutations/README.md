@@ -41,7 +41,8 @@ Each `*.json` file holds:
 - **`as`**: optional. Who makes the change: `{"org_admin": true, "roles": {"<program
   id>": ["games", "practice"]}}`, with roles from `admin`, `coach`, `games` and
   `practice` (docs/games-plan.md, "People and roles"). Without it, the change is made
-  with full access, as by a device without a user.
+  with full access: on the server, by a device without a user calling `Courtside.Sync`
+  directly; on the phone, with no scope yet.
 - **`known_difference`**: optional. The two sides are known to disagree, and the value
   says why. Both runners skip the case, so each difference stays written down until
   it's fixed or accepted.

@@ -101,9 +101,10 @@ defmodule Courtside.SharedMutationCasesTest do
     end
   end
 
-  # Without "as", a device with no user (full access). With it, a device of a user
-  # holding those roles.
-  defp device_for(nil, org), do: Courtside.SyncHelpers.device!(org)
+  # Without "as", a device with no user, which has full access when Courtside.Sync is
+  # called directly (it can't authenticate). With it, a device of a user holding those
+  # roles.
+  defp device_for(nil, org), do: Courtside.SyncHelpers.server_device!(org)
 
   defp device_for(as, org) do
     {:ok, user} = Courtside.Accounts.create_user("#{Ecto.UUID.generate()}@example.com", "Case")

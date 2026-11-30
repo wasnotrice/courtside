@@ -2,7 +2,8 @@ defmodule CourtsideWeb.Plugs.DeviceAuth do
   @moduledoc """
   Requires `Authorization: Bearer <device token>` and assigns the device, whose
   organization is the one the request works in. A missing, unknown, revoked or
-  expired token is a 401; the phone keeps its queue and asks to be set up.
+  expired token, or one whose device has no user, is a 401; the phone keeps its queue
+  and shows Sign in.
   """
   import Plug.Conn
 
@@ -18,7 +19,7 @@ defmodule CourtsideWeb.Plugs.DeviceAuth do
       _ ->
         conn
         |> put_status(:unauthorized)
-        |> Phoenix.Controller.json(%{error: "This phone isn't set up."})
+        |> Phoenix.Controller.json(%{error: "Sign in on this phone."})
         |> halt()
     end
   end

@@ -21,6 +21,7 @@ config :courtside, CourtsideWeb.Endpoint,
 config :logger, level: :warning
 
 config :courtside, Courtside.Mailer, adapter: Swoosh.Adapters.Test
+config :courtside, :mail_from, {"Courtside", "courtside@example.com"}
 
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime

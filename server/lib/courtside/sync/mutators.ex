@@ -40,8 +40,8 @@ defmodule Courtside.Sync.Mutators do
   }
 
   # `scope` is the scope of the user making the change (Courtside.Accounts.scope/2), or
-  # nil for a device without a user, which may make any change; `user_id` is that user.
-  # without a user, which may make any change.
+  # nil for no user (only callers inside the server; see Courtside.Sync), which may make
+  # any change; `user_id` is that user.
   @type ctx :: %{
           organization_id: String.t(),
           version: pos_integer(),

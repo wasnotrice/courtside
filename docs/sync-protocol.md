@@ -90,16 +90,17 @@ names and the messages can't drift apart without a test failing.
 
 Every request carries `Authorization: Bearer <device token>`, and the socket sends the
 same token with the channels client's `authToken` option. The server stores only the
-token's SHA-256 (`devices`), with the device's name, organization and last-used time,
-and takes the organization from the token: requests don't name one. A missing,
-revoked or expired token (unused for 365 days) is a 401. `GET /api/device` names the
+token's SHA-256 (`devices`), with the device's name, user, organization and last-used
+time, and takes the organization from the token: requests don't name one. A missing,
+revoked or expired token (unused for 365 days) is a 401, and so is a device without a
+user (the pilot's, from before sign-in launched). `GET /api/device` names the
 token's device and organization; a phone calls it once, when it's given a token, and
 keeps the organization with the token so later starts work offline.
 
-Tokens are issued by `bin/device create` (see [deploy.md](deploy.md)) and arrive
-as a link, `https://<app>/#token=…`. The token is in the fragment, which browsers
-never send, so it stays out of logs; the app stores it and clears it from the address
-bar.
+Tokens are issued by signing in (below). The dev phone's comes in a setup link,
+`https://localhost:5173/#token=dev-phone-token` (`server/priv/repo/seeds.exs`): the
+token is in the fragment, which browsers never send, and the app stores it and clears
+it from the address bar.
 
 ## Signing in
 
@@ -115,21 +116,22 @@ token:
   device named for the user ("Maria's phone") in their organization. 401 for a wrong,
   used or expired code.
 
-The phone then stores the token as it does a setup link's, keeping the device it
-replaces until the switch is settled (see "Device tokens").
+The phone then stores the token, keeping the device it replaces until the switch is
+settled (see "Device tokens"). A pilot phone, refused for having no user, signs in this
+way and keeps its queue: its old device can't authenticate, so the server has freed its
+client id and the new device carries on with it.
 
 ## Account and signing out
 
 Online only, never synced, and needing the device token:
 
-- `GET /api/account` answers the device's user (`{name, email}`, or null for a device
-  without one) and their devices (`{id, name, last_used_at, this}`).
+- `GET /api/account` answers the device's user (`{name, email}`) and their devices
+  (`{id, name, last_used_at, this}`).
 - `PATCH /api/devices/:id {name}` renames, and `DELETE /api/devices/:id` revokes, a
-  device the caller may manage: their own (a device without a user, only itself).
-  403 otherwise.
+  device the caller may manage: their own. 403 otherwise.
 
-A program's admins (and organization admins, and until launch a device without a
-user) manage its people, online only, under `/api/programs/:program_id`:
+A program's admins (and organization admins) manage its people, online only, under
+`/api/programs/:program_id`:
 
 - `GET …/people`: each person's `{id, name, email, roles, status, invite_expires_at}`,
   where status is `signed_in`, `invited` or `expired`.
@@ -151,15 +153,15 @@ The phone warns first if changes are waiting, offering to sync first.
 
 ## Users and roles
 
-A device can belong to a user (`Courtside.Accounts`), who holds roles per program:
+A device belongs to a user (`Courtside.Accounts`), who holds roles per program:
 Admin, Coach, Games and Practice, in any combination, or is an organization admin. A
-device without a user has full access to its organization; that ends when sign-in
-launches (docs/games-plan.md, "Phase 4: sign-in").
+device without a user (the pilot's) can't authenticate.
 
 - **Pull** returns only the rows of programs the user can read (any role there, or all
   programs for an organization admin) plus the organization's seasons, and a `scope`:
   the user's scope id, whether they're an organization admin, and their roles by
-  program. A device without a user gets every row and `scope: null`.
+  program. On the phone, a null scope means none has arrived yet (a phone that hasn't
+  pulled since signing in), and allows everything until one does.
 - **The scope id** changes whenever the user's roles do. A phone that sees a new one
   starts its base over and pulls from scratch, keeping its queue, as for a new data id.
   Otherwise a newly granted program's rows, all at old versions, would never arrive.
@@ -215,7 +217,7 @@ id from another organization or device (403), an oversized push (413), a missing
 revoked or expired device token (401) and network failures all leave every
 pending change queued. The phone retries; nothing is marked refused. After a 401 it
 doesn't retry on a timer, since the token won't start working by itself: it shows
-"This phone isn't set up" and asks for a new link.
+Sign in, with the number of changes waiting.
 
 ## Pull
 

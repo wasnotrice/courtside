@@ -7,10 +7,22 @@ defmodule Courtside.Mailer do
 
   require Logger
 
-  @doc "Whether email can be sent: false in production until Postmark is set up."
-  def ready?, do: Application.get_env(:courtside, :mail_ready, true)
+  @doc """
+  Whether email can be sent: in production, only once Postmark's key and the sender
+  address (MAIL_FROM_ADDRESS) are both set.
+  """
+  def ready?,
+    do: Application.get_env(:courtside, :mail_ready, true) and sender?()
 
-  @doc "The sender, a placeholder until the sending domain is chosen."
+  # A blank address counts as none: Postmark would refuse every message.
+  defp sender? do
+    case Application.get_env(:courtside, :mail_from) do
+      {_name, address} when is_binary(address) -> String.trim(address) != ""
+      _ -> false
+    end
+  end
+
+  @doc "The sender: MAIL_FROM_ADDRESS in production, an example address in dev and tests."
   def from, do: Application.fetch_env!(:courtside, :mail_from)
 
   @doc """

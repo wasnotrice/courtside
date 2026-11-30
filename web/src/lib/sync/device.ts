@@ -43,8 +43,8 @@ export interface DeviceResponse {
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,}$/;
 
 /**
- * The token in a setup link (`…#token=…`), a bare fragment, or a token pasted on
- * its own; null if there isn't one.
+ * The token in a setup link (`…#token=…`), a bare fragment, or a bare token; null if
+ * there isn't one.
  */
 export function tokenFrom(text: string): string | null {
 	const trimmed = text.trim();
@@ -114,7 +114,7 @@ export async function requestCode(
 		return { ok: true };
 	} catch (e) {
 		if (e instanceof HttpError && e.status === 503) {
-			return { ok: false, reason: "Signing in by email isn't set up yet. Ask an admin for a setup link." };
+			return { ok: false, reason: "Signing in by email isn't set up yet. Let your coach know." };
 		}
 		return { ok: false, reason: OFFLINE };
 	}

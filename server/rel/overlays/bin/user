@@ -1,9 +1,9 @@
 #!/bin/sh
 # Manages people (docs/deploy.md, "People"):
 #
-#   bin/user create EMAIL "NAME" [--org-admin]   a user, invited for 7 days; an
-#                                                organization admin can create programs
-#                                                and administer all
+#   bin/user create EMAIL "NAME" [--org-admin]   a user, invited for 7 days (no email
+#                                                is sent); an organization admin can
+#                                                create programs and administer all
 #   bin/user invite EMAIL                        restarts their 7 days
 #   bin/user grant EMAIL PROGRAM ROLE...         roles in a program (its id or exact
 #                                                name): admin, coach, games, practice

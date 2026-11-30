@@ -1,5 +1,5 @@
 defmodule CourtsideWeb.PeopleControllerTest do
-  # Not async: one test turns email off app-wide.
+  # Not async: two tests turn email off app-wide.
   use CourtsideWeb.ConnCase, async: false
 
   import Courtside.SyncHelpers
@@ -119,14 +119,10 @@ defmodule CourtsideWeb.PeopleControllerTest do
     assert conn |> get(~p"/api/programs/#{other.program}/people") |> json_response(403)
   end
 
-  test "an organization admin, and a device without a user, may manage any program", %{org: org} do
+  test "an organization admin may manage any program", %{org: org} do
     {:ok, ana} = Accounts.create_user("ana@example.com", "Ana")
     :ok = Accounts.make_org_admin(ana, org.org)
     assert [_ | _] = people(conn_for(org.org, ana), org.program)
-
-    {_, token} = Devices.create!(org.org, "Pilot phone")
-    pilot = put_req_header(build_conn(), "authorization", "Bearer " <> token)
-    assert [_ | _] = people(pilot, org.program)
   end
 
   test "an admin sees the devices of the program's people, and can sign them out",
@@ -159,6 +155,22 @@ defmodule CourtsideWeb.PeopleControllerTest do
     assert conn
            |> patch(~p"/api/devices/#{other_phone.id}", %{name: "Mine"})
            |> json_response(403)
+  end
+
+  test "without a sender address, the invite still happens and says the email wasn't sent",
+       %{conn: conn, org: org} do
+    no_sender()
+
+    assert %{"emailed" => false} =
+             conn
+             |> post(~p"/api/programs/#{org.program}/people", %{
+               email: "ana@example.com",
+               name: "Ana",
+               roles: ["games"]
+             })
+             |> json_response(200)
+
+    refute_receive {:email, _}, 100
   end
 
   test "without email, the invite still happens and says the email wasn't sent", %{

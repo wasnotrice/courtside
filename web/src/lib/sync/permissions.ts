@@ -104,7 +104,7 @@ export function startsSeasons(scope: Scope | null): boolean {
 	return !scope || Object.keys(scope.roles).some((programId) => holds(scope, programId, COACH));
 }
 
-/** Whether `scope` may create programs: an organization admin, or a device without a user. */
+/** Whether `scope` may create programs: an organization admin, or no scope yet (see `Scope`). */
 export function createsPrograms(scope: Scope | null): boolean {
 	return !scope || scope.org_admin;
 }

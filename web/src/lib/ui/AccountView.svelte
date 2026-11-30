@@ -95,11 +95,7 @@
 	{:else if !account}
 		<p class="muted">Loading…</p>
 	{:else}
-		{#if account.user}
-			<p><b>{account.user.name}</b><br /><span class="muted">{account.user.email}</span></p>
-		{:else}
-			<p class="muted">This phone was set up with a link, not signed in as anyone.</p>
-		{/if}
+		<p><b>{account.user.name}</b><br /><span class="muted">{account.user.email}</span></p>
 
 		<h2>This phone</h2>
 		{#if renaming}
