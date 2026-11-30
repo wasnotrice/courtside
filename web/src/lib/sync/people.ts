@@ -13,8 +13,8 @@ export const ROLES: readonly { role: Role; label: string; does: string }[] = [
 ];
 
 /**
- * Whether a user with `scope` manages the program's people: its admins, organization
- * admins, and a device without a user (null scope), which has full access until launch.
+ * Whether a user with `scope` manages the program's people: its admins and organization
+ * admins. With no scope yet (null; see `Scope`) the phone allows it and the server decides.
  */
 export function administers(scope: Scope | null, programId: string): boolean {
 	return !scope || scope.org_admin || (scope.roles[programId] ?? []).includes('admin');

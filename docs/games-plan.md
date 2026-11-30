@@ -15,8 +15,9 @@ Three phases, with two spikes between the first and second:
 
 **Status:** phase 1, the spikes and phase 2 are done, and so are device tokens (stage 1
 of "Hosting" below). Courtside is deployed, and the pilot with the coach and one scorer
-has been under way since 2026-11-29. Next is sign-in (phase 4, specified 2026-11-29),
-then the Tauri app (phase 3), before anyone else uses it. Where what was built differs
+has been under way since 2026-11-29. Sign-in (phase 4) is done: since its launch every
+phone signs in by emailed code. Next is the Tauri app (phase 3), before the pilot grows
+much. Where what was built differs
 from the plan, the sections below say so.
 
 The terms used here are defined in [`GLOSSARY.md`](../GLOSSARY.md). The decision to
@@ -581,7 +582,7 @@ The database decision is [ADR 0002](adr/0002-sqlite-and-litestream-on-one-fly-ma
 2. Deploy config: one release that serves the API, the socket and the web build. Done:
    [`deploy.md`](deploy.md).
 3. Device tokens, stage 1 below, so the server can be public. Done: the release
-   command is `bin/device create|list|revoke` (`deploy.md`), and a phone learns its
+   command was `bin/device create|list|revoke` (`create` went at sign-in's launch), and a phone learns its
    organization from `GET /api/device` when it stores the token.
 4. Deploy, and pilot with the coach and one scorer at real practices and a game.
    Under way since 2026-11-29, at https://courtside-app.fly.dev. Every merge to main
@@ -617,7 +618,9 @@ accounts are enough for a pilot with two trusted people, and not beyond.
 One design in two stages. In both, a phone proves who it is with a long-lived device
 token (phase 4, "Device tokens"); what changes is how a phone gets one.
 
-**Stage 1, for the pilot: tokens handed out by the coach.**
+**Stage 1, for the pilot: tokens handed out by the coach.** (Replaced at sign-in's
+launch: `bin/device create` and setup links are gone, and every device has a user. The
+tokens, the 401 and the device switch below stay.)
 - **Issuing:** a release command, `courtside device create "Scorer's iPhone"`, makes a
   random token and prints it once as a link, `https://<app>.fly.dev/#token=…`. The
   server stores only its hash, with the device's name, organization and last-used time.
@@ -772,7 +775,7 @@ tokens stay as they are; signing in is how a phone gets one.
 ### Enforcement and sync
 
 - **The plug and socket from stage 1** now also load the token's user and their roles.
-  A device without a user keeps full access only until launch (below).
+  Since launch (below), a device without a user is refused.
 - **Pull** returns the rows of the user's programs plus organization-wide rows
   (seasons), and the user's roles. Each user has a **scope id** that changes whenever
   their roles change; when the phone sees a new one, it starts its base over and pulls
@@ -791,8 +794,8 @@ tokens stay as they are; signing in is how a phone gets one.
 
 ### Screens
 
-- **Sign in** replaces "This phone isn't set up": email, then code. The setup-link
-  field stays behind "Have a setup link?", for `bin/device` tokens.
+- **Sign in** replaces "This phone isn't set up": email, then code. Setup links went
+  at launch, with `bin/device create`; only the dev phone still opens one.
 - **Account:** the person's own devices, with revoke, so anyone can cut off a lost phone.
 - **People** (admins): the program's people and roles, invite, change, remove, resend.
 - **Devices** (admins): the devices of everyone in their programs, last used, revoke.
@@ -801,8 +804,8 @@ tokens stay as they are; signing in is how a phone gets one.
 - **Signing out** revokes the phone's token and deletes that organization's local data.
   With changes waiting, it says how many and offers "Sync first"; signing out anyway is
   a separate, red button. Not available offline.
-- `bin/user` (create a person, make an organization admin) and `bin/device create
-  <email> "<name>"` stay for Eric.
+- `bin/user` (create a person, make an organization admin) and `bin/device list|revoke`
+  stay for Eric.
 
 ### Order of work
 
@@ -810,21 +813,26 @@ Every merge to main deploys, so each step must be safe on its own:
 
 1. **People, roles and enforcement:** users, roles, invites' data, scope ids, role
    checks in mutators and pull, authors in the change log, `bin/user`. Pilot devices
-   without a user keep full access. Done; what the phone does with roles is in
+   without a user kept full access until launch (step 4). Done; what the phone does with roles is in
    `docs/sync-protocol.md`, "Users and roles".
 2. **Sign-in by code,** with Postmark. Done: the Sign in screen, `POST
    /api/sign-in/code` and `/verify`. Without a Postmark key (`deploy.md`, "Email for
    sign-in codes"), the server refuses to send codes instead of failing, so it merged
-   before Postmark was ready; the sender is a placeholder until the domain is chosen.
+   before Postmark was ready. The sender comes from `MAIL_FROM_ADDRESS`, a secret.
 3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
    Eric creates the coach's account with `bin/user` first. In three PRs: 3a, the
    Account page and signing out, on a More tab that replaces Sync (done); 3b, People
    and Devices for admins, with invites and the invite email (done); 3c, Programs, hiding controls by role, and the
    season message (done). A program can't lose its last admin unless an organization admin
    exists.
-4. **Launch:** revoke the pilot's device tokens (`bin/device revoke`); devices without a
-   user stop working. The two phones sign in once; stage 1's device switch keeps their
-   queues. Then sign-in is required, and the pilot can grow.
+4. **Launch:** devices without a user stop working (the server refuses them like a
+   revoked token), so the two pilot phones show Sign in and sign in once; stage 1's
+   device switch keeps their queues, as the old devices' client ids are freed. Email
+   is ready only once both Postmark secrets are set. `bin/device create`, whose links
+   would make devices without a user, is gone, and so is Sign in's setup-link step.
+   Before merging, Eric gives the coach and scorer accounts and roles and makes sure
+   Postmark will email them; after, `bin/device revoke` tidies the pilot devices away.
+   Then sign-in is required, and the pilot can grow.
 
 Then phase 3 (Tauri), before the pilot grows much: installing an app and signing in is
 the onboarding that the home-screen web app can't give. Until then the home-screen

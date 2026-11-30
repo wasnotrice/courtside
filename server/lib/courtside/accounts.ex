@@ -328,8 +328,7 @@ defmodule Courtside.Accounts do
 
   @doc """
   The program in `actor`'s organization that `actor` (the requesting device) may manage
-  people in, or nil: its admins, the organization's admins, and a device without a
-  user, which has full access until launch.
+  people in, or nil: its admins and the organization's admins.
   """
   @spec administered_program(Courtside.Schema.Device.t(), term()) :: Program.t() | nil
   def administered_program(actor, program_id) do
@@ -353,7 +352,6 @@ defmodule Courtside.Accounts do
     cond do
       Devices.manageable_by?(device, actor) -> true
       device.organization_id != actor.organization_id -> false
-      is_nil(actor.user_id) -> true
       is_nil(device.user_id) -> scope_of(actor).org_admin
       # Only an organization admin can sign out another organization admin's devices.
       org_admin?(device.user_id, device.organization_id) -> scope_of(actor).org_admin
@@ -366,8 +364,6 @@ defmodule Courtside.Accounts do
       from a in OrganizationAdmin, where: a.user_id == ^user_id and a.organization_id == ^org
     )
   end
-
-  defp administers?(%{user_id: nil}, _program_id), do: true
 
   defp administers?(actor, program_id) do
     scope = scope_of(actor)

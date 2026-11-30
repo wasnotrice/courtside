@@ -23,7 +23,7 @@ export interface Snapshot {
 	dataId: string | null;
 	/** The last of this client's mutations the server has processed. */
 	lastMutationId: number;
-	/** The user's scope from the last pull; null for a device without a user. */
+	/** The user's scope from the last pull; null until a pull brings one. */
 	scope: Scope | null;
 	base: State;
 	pending: PendingMutation[];

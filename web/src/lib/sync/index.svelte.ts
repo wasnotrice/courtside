@@ -60,12 +60,13 @@ export async function start(): Promise<Startup> {
 }
 
 /**
- * Sets up this phone from a pasted link or token. Returns why it didn't work, or
- * null once the token is stored; reload then, to sync with it.
+ * Sets up this phone from a setup link's token: only the dev phone has one (the dev
+ * seeds), as sign-in is how a phone gets a token. Returns why it didn't work, or null
+ * once the token is stored; reload then, to sync with it.
  */
-export async function enterLink(text: string): Promise<string | null> {
+async function enterLink(text: string): Promise<string | null> {
 	const token = tokenFrom(text);
-	if (!token) return "That isn't a setup link. Paste the whole link the coach sent.";
+	if (!token) return "That isn't a setup link.";
 	const result = await setUpDevice(token, deviceStore, (t) => lookUpDevice(baseUrl, t));
 	return result.ok ? null : result.reason;
 }

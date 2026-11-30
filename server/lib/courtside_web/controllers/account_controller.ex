@@ -9,15 +9,11 @@ defmodule CourtsideWeb.AccountController do
   alias Courtside.{Accounts, Devices}
 
   def show(%{assigns: %{device: actor}} = conn, _params) do
-    {user, devices} =
-      case actor.user_id do
-        nil -> {nil, [actor]}
-        user_id -> {Accounts.get_user!(user_id), Devices.list_for_user(user_id)}
-      end
+    user = Accounts.get_user!(actor.user_id)
 
     json(conn, %{
-      user: user && %{name: user.name, email: user.email},
-      devices: Enum.map(devices, &device_json(&1, actor))
+      user: %{name: user.name, email: user.email},
+      devices: Enum.map(Devices.list_for_user(user.id), &device_json(&1, actor))
     })
   end
 

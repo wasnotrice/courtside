@@ -179,11 +179,10 @@ _Avoid_: Audit log
 
 **Device**:
 A phone allowed to sync with one organization, named for its user ("Maria's phone").
-It proves who it is with its device token, which signing in issues (or a setup link,
-before sign-in).
+It proves who it is with its device token, which signing in issues.
 _Avoid_: User, account
 
 **Setup link**:
-The link that gives a phone its device token, `https://<app>/#token=…`, made by
-`bin/device`. Signing in is the usual way once it exists.
+The link that gives a phone its device token, `https://<app>/#token=…`. Only the dev
+phone has one now (the dev seeds); everyone else signs in.
 _Avoid_: Invite, login link

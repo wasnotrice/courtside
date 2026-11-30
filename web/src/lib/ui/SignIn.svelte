@@ -1,20 +1,18 @@
 <!--
   Signs this phone in: an email address, then the six-digit code the server emails
   (docs/games-plan.md, "Signing in"). Shown on a phone with no device token, and when
-  the server stops accepting this phone's token. A setup link (`bin/device`) is behind
-  "Have a setup link?": on an iPhone the home-screen app keeps its own storage, apart
-  from Safari's, so the link is pasted here rather than opened.
+  the server stops accepting this phone's token. (A setup link, `#token=…`, still sets
+  up the dev phone; see `start` in $lib/sync/index.svelte.)
 -->
 <script lang="ts">
-	import { askForCode, enterCode, enterLink } from '$lib/sync/index.svelte';
+	import { askForCode, enterCode } from '$lib/sync/index.svelte';
 
 	let { reason = null, waiting = 0 }: { reason?: string | null; waiting?: number } = $props();
 
-	type Step = 'email' | 'code' | 'link';
+	type Step = 'email' | 'code';
 	let step = $state<Step>('email');
 	let email = $state('');
 	let code = $state('');
-	let link = $state('');
 	let busy = $state(false);
 	// svelte-ignore state_referenced_locally
 	let err = $state(reason);
@@ -33,7 +31,6 @@
 
 	const submitEmail = (e: SubmitEvent) => (e.preventDefault(), run(() => askForCode(email), 'code'));
 	const submitCode = (e: SubmitEvent) => (e.preventDefault(), run(() => enterCode(email, code)));
-	const submitLink = (e: SubmitEvent) => (e.preventDefault(), run(() => enterLink(link)));
 
 	function go(to: Step) {
 		step = to;
@@ -57,8 +54,7 @@
 			{#if err}<p class="err" role="alert">{err}</p>{/if}
 			<button class="primary wide" type="submit" disabled={busy || !email.trim()}>{busy ? 'Sending…' : 'Email me a code'}</button>
 		</form>
-		<button class="link" onclick={() => go('link')}>Have a setup link?</button>
-	{:else if step === 'code'}
+	{:else}
 		<form onsubmit={submitCode}>
 			<p>If {email.trim()} can use Courtside, a six-digit code is on its way. It works for 10 minutes.</p>
 			<label class="field">
@@ -69,17 +65,6 @@
 			<button class="primary wide" type="submit" disabled={busy || code.trim().length < 6}>{busy ? 'Checking…' : 'Sign in'}</button>
 		</form>
 		<button class="link" onclick={() => go('email')}>Use another email, or send a new code</button>
-	{:else}
-		<form onsubmit={submitLink}>
-			<p>Paste the setup link you were sent.</p>
-			<label class="field">
-				<span>Setup link</span>
-				<input autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/#token=…" bind:value={link} />
-			</label>
-			{#if err}<p class="err" role="alert">{err}</p>{/if}
-			<button class="primary wide" type="submit" disabled={busy || !link.trim()}>{busy ? 'Checking…' : 'Set up this phone'}</button>
-		</form>
-		<button class="link" onclick={() => go('email')}>Sign in with email instead</button>
 	{/if}
 </div>
 

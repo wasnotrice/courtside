@@ -22,7 +22,10 @@ defmodule Courtside.Sync.Permissions do
   @games [:coach, :games]
   @practice [:coach, :practice]
 
-  @doc "`:ok`, or `{:error, reason}`. A nil scope (a device without a user) may do anything."
+  @doc """
+  `:ok`, or `{:error, reason}`. A nil scope (no user: only callers inside the server, see
+  `Courtside.Sync`) may do anything.
+  """
   @spec check(String.t(), map(), map()) :: :ok | {:error, String.t()}
   def check(_name, _args, %{scope: nil}), do: :ok
 

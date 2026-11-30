@@ -61,7 +61,7 @@ describe('setUpDevice', () => {
 		await store.save(old);
 
 		const refused = await setUpDevice('bad', store, async () => {
-			throw new HttpError(401, "This phone isn't set up.");
+			throw new HttpError(401, "Sign in on this phone.");
 		});
 		expect(refused).toEqual({ ok: false, reason: expect.stringMatching(/doesn't work/) });
 

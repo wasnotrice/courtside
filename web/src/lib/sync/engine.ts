@@ -32,7 +32,7 @@ export interface SyncSnapshot {
 	cursor: number;
 	/** The server data id the base was pulled from; null before the first pull. */
 	dataId: string | null;
-	/** This phone's user's scope, from the last pull; null for full access. */
+	/** This phone's user's scope, from the last pull; null until one arrives (allows everything). */
 	scope: Scope | null;
 	lastMutationId: number;
 	pending: readonly PendingMutation[];

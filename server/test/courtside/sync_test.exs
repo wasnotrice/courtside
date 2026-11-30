@@ -126,7 +126,7 @@ defmodule Courtside.SyncTest do
         specs |> Enum.with_index(1) |> Enum.map(fn {{n, a}, i} -> mutation(i, n, a) end)
 
       assert {:error, :too_many_mutations} =
-               Sync.push(org.org, @client, mutations, device!(org.org))
+               Sync.push(org.org, @client, mutations, server_device!(org.org))
 
       assert Repo.aggregate(Player, :count) == 0
     end
@@ -181,10 +181,11 @@ defmodule Courtside.SyncTest do
                  other.org,
                  @client,
                  [mutation(2, "player.put", player(other))],
-                 device!(other.org)
+                 server_device!(other.org)
                )
 
-      assert {:error, :wrong_organization} = Sync.pull(other.org, @client, 0, device!(other.org))
+      assert {:error, :wrong_organization} =
+               Sync.pull(other.org, @client, 0, server_device!(other.org))
     end
 
     test "an unknown organization is refused" do
@@ -423,7 +424,7 @@ defmodule Courtside.SyncTest do
       push!(org.org, "client-b", [{"result.set_value", Map.put(key, :value, 41)}])
 
       {:ok, [latest, first]} =
-        Sync.history(org.org, "results", "#{ids.run}/#{ids.player}", device!(org.org))
+        Sync.history(org.org, "results", "#{ids.run}/#{ids.player}", server_device!(org.org))
 
       assert %{client_id: "client-b", accepted: true, changes: %{"value" => [38.0, 41.0]}} =
                latest
@@ -436,7 +437,7 @@ defmodule Courtside.SyncTest do
       p = player(org, "Ana")
       push!(org.org, @client, [{"player.put", p}, {"player.put", %{id: p.id, name: "Ana B"}}])
 
-      {:ok, [rename, create]} = Sync.history(org.org, "players", p.id, device!(org.org))
+      {:ok, [rename, create]} = Sync.history(org.org, "players", p.id, server_device!(org.org))
       assert rename.changes == %{"name" => ["Ana", "Ana B"]}
       assert create.changes == %{"name" => [nil, "Ana"], "program_id" => [nil, org.program]}
     end
@@ -445,7 +446,7 @@ defmodule Courtside.SyncTest do
       p = player(org, "Ana")
       push!(org.org, @client, [{"player.put", p}, {"player.put", %{id: p.id, name: " "}}])
 
-      {:ok, [refused, _created]} = Sync.history(org.org, "players", p.id, device!(org.org))
+      {:ok, [refused, _created]} = Sync.history(org.org, "players", p.id, server_device!(org.org))
       assert %{accepted: false, reason: "Name can't be blank", changes: nil} = refused
     end
 
@@ -462,7 +463,7 @@ defmodule Courtside.SyncTest do
         4
       )
 
-      {:ok, [delete | _]} = Sync.history(org.org, "runs", ids.run, device!(org.org))
+      {:ok, [delete | _]} = Sync.history(org.org, "runs", ids.run, server_device!(org.org))
       assert delete.changes == %{"deleted" => [false, true], "results_deleted" => [0, 1]}
     end
 
@@ -471,8 +472,8 @@ defmodule Courtside.SyncTest do
       p = player(org)
       push!(org.org, @client, [{"player.put", p}])
 
-      assert {:ok, [_]} = Sync.history(org.org, "players", p.id, device!(org.org))
-      assert {:ok, []} = Sync.history(other.org, "players", p.id, device!(other.org))
+      assert {:ok, [_]} = Sync.history(org.org, "players", p.id, server_device!(org.org))
+      assert {:ok, []} = Sync.history(other.org, "players", p.id, server_device!(other.org))
       assert {:error, :unknown_organization} = Sync.history(uuid(), "players", p.id, uuid())
     end
   end

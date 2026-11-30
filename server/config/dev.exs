@@ -49,6 +49,10 @@ config :courtside, CourtsideWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :courtside, dev_routes: true
 
+# The sender of dev email, which stays in the local mailbox. In production it comes from
+# MAIL_FROM_ADDRESS (config/runtime.exs).
+config :courtside, :mail_from, {"Courtside", "courtside@example.com"}
+
 # The e2e tests sign the dev user in on every run; 5 codes an hour would stop them.
 config :courtside, :sign_in_codes_per_hour, 1_000
 

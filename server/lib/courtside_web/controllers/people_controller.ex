@@ -89,7 +89,6 @@ defmodule CourtsideWeb.PeopleController do
   defp find_person(program_id, user_id),
     do: Enum.find(Accounts.people(program_id), &(&1.user.id == user_id))
 
-  defp inviter(%{user_id: nil}), do: nil
   defp inviter(actor), do: Accounts.get_user!(actor.user_id)
 
   defp parse_roles(roles, opts \\ [])

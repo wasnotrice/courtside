@@ -1,7 +1,6 @@
 #!/bin/sh
-# Manages device tokens (docs/deploy.md, "Setting up phones"):
+# Lists and revokes devices (docs/deploy.md, "Devices"). Phones get theirs by signing in.
 #
-#   bin/device create "Scorer iPhone" [organization id]   prints the phone's link
 #   bin/device list
 #   bin/device revoke <device id>
 #
@@ -10,11 +9,6 @@ set -eu
 cd -P -- "$(dirname -- "$0")"
 
 case "${1:-}" in
-  create)
-    [ $# -ge 2 ] || { echo "usage: device create NAME [ORGANIZATION_ID]" >&2; exit 64; }
-    DEVICE_NAME="$2" DEVICE_ORG="${3:-}" exec ./courtside eval \
-      'Courtside.Release.create_device(System.fetch_env!("DEVICE_NAME"), System.get_env("DEVICE_ORG"))'
-    ;;
   list)
     exec ./courtside eval 'Courtside.Release.list_devices()'
     ;;
@@ -23,7 +17,7 @@ case "${1:-}" in
     DEVICE_ID="$2" exec ./courtside eval 'Courtside.Release.revoke_device(System.fetch_env!("DEVICE_ID"))'
     ;;
   *)
-    echo "usage: device create NAME [ORGANIZATION_ID] | list | revoke DEVICE_ID" >&2
+    echo "usage: device list | revoke DEVICE_ID" >&2
     exit 64
     ;;
 esac

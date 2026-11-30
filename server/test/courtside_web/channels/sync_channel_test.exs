@@ -6,7 +6,7 @@ defmodule CourtsideWeb.SyncChannelTest do
   alias Courtside.Devices
 
   defp connect_as(org, name \\ "Coach's phone") do
-    {_, token} = Devices.create!(org, name)
+    {_, token} = admin_device!(org, name)
     connect(CourtsideWeb.SyncSocket, %{}, connect_info: %{auth_token: token})
   end
 
@@ -26,7 +26,7 @@ defmodule CourtsideWeb.SyncChannelTest do
 
   test "connecting needs a valid device token" do
     org = org!()
-    {device, token} = Devices.create!(org.org, "Lost phone")
+    {device, token} = admin_device!(org.org, "Lost phone")
     :ok = Devices.revoke(device.id)
 
     assert :error = connect(CourtsideWeb.SyncSocket, %{})

@@ -192,8 +192,9 @@ export type Role = 'admin' | 'coach' | 'games' | 'practice';
 
 /**
  * A user's scope: what they may do in the organization. Whether they're its admin, and
- * their roles by program id. `id` changes whenever their scope does. A device without
- * a user has no scope (null), meaning full access until sign-in launches.
+ * their roles by program id. `id` changes whenever their scope does. A phone has none
+ * (null) until a pull brings one, just after it signs in; until then it allows every
+ * change and the server, which knows the scope, refuses what isn't allowed.
  */
 export interface Scope {
 	id: string;
@@ -236,7 +237,7 @@ export interface PullResponse {
 	/** Changes when the server's data is recreated or restored: pull from scratch. */
 	data_id: string;
 	/**
-	 * The user's scope, or null for a device without a user. When its id changes, pull
+	 * The user's scope (null only from servers before sign-in). When its id changes, pull
 	 * from scratch: rows of a newly granted program wouldn't otherwise arrive.
 	 */
 	scope?: Scope | null;
@@ -266,9 +267,9 @@ export interface AccountDevice {
 	current: boolean;
 }
 
-/** GET /api/account: the user (null for a device without one) and their devices. */
+/** GET /api/account: the signed-in user and their devices. */
 export interface AccountResponse {
-	user: { name: string; email: string } | null;
+	user: { name: string; email: string };
 	devices: AccountDevice[];
 }
 
@@ -294,7 +295,7 @@ export interface ProgramDevice {
 /** One change to a row, from the server's change log (GET /api/history). */
 export interface HistoryEntry {
 	version: number;
-	/** The user who made the change; null for a device without a user (before sign-in). */
+	/** The user who made the change; null for changes from before sign-in. */
 	by: string | null;
 	client_id: string;
 	mutation_id: number;

@@ -185,7 +185,7 @@ export class AppState {
 		return !!program && allows(this.scope, program.id, area);
 	}
 
-	/** This phone's user's scope (null for a device without a user: full access). */
+	/** This phone's user's scope (null until a pull brings one: everything allowed). */
 	get scope() {
 		return this.sync.snapshot.scope;
 	}

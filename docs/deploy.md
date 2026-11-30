@@ -79,52 +79,45 @@ Then set up each phone, below.
 
 ## Setting up phones
 
-Each phone gets its own device token. Create one in a shell on the machine
-(`fly ssh console`), named for the person and the phone, so you can find it in the list
-when one needs revoking:
-
-```sh
-/app/bin/device create "Maria's iPhone"
-```
-
-It prints a link, `https://courtside-app.fly.dev/#token=…`, once; the server keeps only a
-hash. Send it privately: anyone with the link can use Courtside as that phone.
+A phone signs in as a person: give them a user first (see "People"), then they sign in
+on the phone with their email and the six-digit code it's sent (see "Email for sign-in
+codes"). Each phone they sign in on is a device of theirs, named for them ("Maria's
+phone"), which they can rename in More → Account.
 
 **Use Courtside from the home screen, not a browser tab.** Safari erases a site's
-stored data, the token and any unsynced changes included, after 7 days of browsing
-without a visit; home-screen apps are exempt, are likelier to get storage that's kept
-when the phone is low on space (the Sync tab's "Storage" line says), and open full
-screen with no signal.
+stored data, unsynced changes included, after 7 days of browsing without a visit;
+home-screen apps are exempt, are likelier to get storage that's kept when the phone is
+low on space (the Sync screen's "Storage" line says), and open full screen with no
+signal.
 
 On an **iPhone**:
 
 1. Open `https://courtside-app.fly.dev` in Safari.
 2. Share → **Add to Home Screen**, then open Courtside from the home screen.
-3. It says "This phone isn't set up". Paste the link and tap **Set up this phone**. The
-   status pill turns to "All saved".
+3. Sign in there. The status pill turns to "All saved".
 
-The home-screen app keeps its own storage, apart from Safari's, so opening the link in
-Safari sets up Safari, not the app. A phone already set up in Safari can switch: check
-Safari says "All saved", then add Courtside to the home screen and paste the same link
-there (a link works more than once). From then on use only the home-screen app.
+The home-screen app keeps its own storage, apart from Safari's, so signing in in Safari
+signs in Safari, not the app.
 
-On **Android**, open the link in Chrome, then **Install app** (or Add to home screen)
-from Chrome's menu. The installed app shares Chrome's storage, so it stays set up.
+On **Android**, open the address in Chrome, then **Install app** (or Add to home screen)
+from Chrome's menu, and sign in. The installed app shares Chrome's storage.
+
+A person signs a phone out in More → Account; a program's admins can sign out its
+people's phones in More → Devices. On the machine:
 
 ```sh
 /app/bin/device list                 # names, ids, last used
 /app/bin/device revoke <device id>
 ```
 
-Revoking takes effect at once: the phone's next sync is refused and it asks to be set
-up again, keeping any changes it hasn't synced. Give it a new link and they sync. A
-token unused for 365 days expires. With more than one organization, `create` takes the
-organization's id after the name. A failed command exits with status 1.
+Signing a phone out takes effect at once: its next sync is refused and it asks to sign
+in again, keeping any changes it hasn't synced, which sync once it has. A device unused
+for 365 days expires. A failed command exits with status 1.
 
 ## People
 
-Sign-in isn't live yet (docs/games-plan.md, "Phase 4: sign-in"), but people and their
-roles can be set up ahead of it, in a shell on the machine (`fly ssh console`):
+An admin adds people in the app (More → People), which emails them an invite. The first
+people, and organization admins, are made in a shell on the machine (`fly ssh console`):
 
 ```sh
 /app/bin/user create ana@example.com "Ana Díaz" --org-admin   # can create programs, administers all
@@ -134,13 +127,13 @@ roles can be set up ahead of it, in a shell on the machine (`fly ssh console`):
 /app/bin/user invite maria@example.com   # another 7 days to sign in
 ```
 
-Creating a user invites them: once sign-in is live, they can sign in for 7 days (until
-they first do). `invite` restarts the 7 days for someone who didn't sign in in time.
+Creating a user invites them: they can sign in for 7 days (until they first do).
+`bin/user` sends no email, so tell them to open the app and sign in with that address.
+`invite` restarts the 7 days for someone who didn't sign in in time.
 
 Roles are per program and combine: `admin` (people and devices), `coach` (all the
 program's data), `games` (games and plays) and `practice` (drill runs and results). A
-program is named by its id or its exact name. Until launch, the pilot's devices have no
-user and keep full access.
+program is named by its id or its exact name.
 
 ## Email for sign-in codes
 
@@ -152,9 +145,16 @@ is ever written to the logs. Set it up once:
    Server (its default "Transactional" stream is the one used). New accounts send only
    to addresses on your own domain until Postmark approves them; request approval
    before inviting anyone else.
-2. **Your sending domain.** In Sender Signatures, add your domain. Postmark shows two DNS
-   records to add where the domain's DNS is hosted: a DKIM `TXT` record and a
-   Return-Path `CNAME` (`pm-bounces`). Add both and wait for Postmark to verify them.
+2. **Your sending domain.** In Sender Signatures, add your domain. Postmark shows DNS
+   records to add where the domain's DNS is hosted:
+   - the DKIM `TXT` record, which is required: it shows mail providers the codes
+     really come from your domain;
+   - the Return-Path `CNAME` (`pm-bounces`), which is optional but worth adding:
+     without it SPF lines up with Postmark's domain rather than yours, and codes are
+     likelier to land in spam.
+
+   Wait for Postmark to verify them. Nothing else is needed: no MX record or mailbox
+   (the sender never receives mail), and no change to the domain's SPF record.
 3. **The secrets.** With the server's API token (Server → API Tokens) and an address on
    that domain:
 
@@ -162,8 +162,9 @@ is ever written to the logs. Set it up once:
    fly secrets set --app courtside-app POSTMARK_API_KEY=<server API token> MAIL_FROM_ADDRESS=courtside@<your domain>
    ```
 
-   Setting secrets restarts the machine. Until `MAIL_FROM_ADDRESS` is set, the sender
-   is the placeholder `courtside@example.com`, which Postmark refuses.
+   Setting secrets restarts the machine. The sender comes only from
+   `MAIL_FROM_ADDRESS`: without it, as without the key, the server refuses to send
+   codes.
 4. **Check it:** create yourself a user (`/app/bin/user create`), open the app, sign
    in with your email, and look for the code.
 

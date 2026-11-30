@@ -23,8 +23,9 @@ defmodule Courtside.Devices do
   Creates a device in `organization_id` named `name`. Returns the device and its
   token, which exists nowhere else: show it once.
 
-  Options: `:user`, the user it signs in as (until launch a device may have none, and
-  then has full access); `:token`, a fixed token, which only the dev seeds pass.
+  Options: `:user`, the user it signs in as; `:token`, a fixed token, which only the
+  dev seeds pass. A device without a user doesn't authenticate (`authenticate/2`):
+  only the pilot's devices, from before sign-in, have none.
   """
   @spec create!(String.t(), String.t(), keyword()) :: {Device.t(), String.t()}
   def create!(organization_id, name, opts \\ []) do
@@ -44,15 +45,16 @@ defmodule Courtside.Devices do
   end
 
   @doc """
-  The device whose token this is, unless it was revoked or went unused for
-  #{@max_idle_days} days. Using a token keeps it alive: its last-used time is updated at most
-  once an hour, so most requests don't write.
+  The device whose token this is, unless it was revoked, went unused for
+  #{@max_idle_days} days, or has no user (the pilot's devices, from before sign-in). Using
+  a token keeps it alive: its last-used time is updated at most once an hour, so most
+  requests don't write.
   """
   @spec authenticate(String.t(), DateTime.t()) :: {:ok, Device.t()} | :error
   def authenticate(token, now \\ DateTime.utc_now(:second)) when is_binary(token) do
     case Repo.get_by(Device, token_hash: hash(token)) do
       %Device{} = device ->
-        if expired?(device, now), do: :error, else: {:ok, touch(device, now)}
+        if usable?(device, now), do: {:ok, touch(device, now)}, else: :error
 
       nil ->
         :error
@@ -60,19 +62,22 @@ defmodule Courtside.Devices do
   end
 
   @doc """
-  Whether the device exists and its token hasn't expired. A client id whose device
-  isn't active can be claimed by another device (see `Courtside.Sync`).
+  Whether the device's token still authenticates: it exists, has a user and hasn't
+  expired. A client id whose device isn't active can be claimed by another device (see
+  `Courtside.Sync`), which is how a phone signing in keeps a pilot device's queue.
   """
   @spec active?(String.t(), DateTime.t()) :: boolean()
   def active?(device_id, now \\ DateTime.utc_now(:second)) do
     case Repo.get(Device, device_id) do
-      %Device{} = device -> not expired?(device, now)
+      %Device{} = device -> usable?(device, now)
       nil -> false
     end
   end
 
-  defp expired?(%Device{last_used_at: used}, now),
-    do: DateTime.before?(used, DateTime.add(now, -@max_idle_days, :day))
+  defp usable?(%Device{user_id: nil}, _now), do: false
+
+  defp usable?(%Device{last_used_at: used}, now),
+    do: not DateTime.before?(used, DateTime.add(now, -@max_idle_days, :day))
 
   @doc "Every device, oldest first."
   @spec list() :: [Device.t()]
@@ -123,13 +128,13 @@ defmodule Courtside.Devices do
   end
 
   @doc """
-  Whether `device` is `actor`'s own (the device making the request): its user's, or,
-  for a device without a user, itself. Owners rename and revoke their devices; admins
-  can also revoke (`Courtside.Accounts.may_revoke?/2`).
+  Whether `device` is `actor`'s own (the device making the request): its user's.
+  Owners rename and revoke their devices; admins can also revoke
+  (`Courtside.Accounts.may_revoke?/2`).
   """
   @spec manageable_by?(Device.t(), Device.t()) :: boolean()
-  def manageable_by?(%Device{} = device, %Device{user_id: nil} = actor), do: device.id == actor.id
-  def manageable_by?(%Device{} = device, %Device{} = actor), do: device.user_id == actor.user_id
+  def manageable_by?(%Device{} = device, %Device{} = actor),
+    do: actor.user_id != nil and device.user_id == actor.user_id
 
   @doc "Renames a device. The name is trimmed; a blank one is refused."
   @spec rename(Device.t(), String.t()) :: {:ok, Device.t()} | {:error, :blank}

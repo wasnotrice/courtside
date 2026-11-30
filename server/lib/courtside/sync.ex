@@ -251,7 +251,8 @@ defmodule Courtside.Sync do
   end
 
   # Who the device acts as: its user and their scope in the organization, or no user and
-  # no scope, meaning full access (a device from before sign-in; see Courtside.Accounts).
+  # no scope, meaning full access. Only callers inside the server (tests, the dev seeds)
+  # get that: a device without a user can't authenticate (Courtside.Devices).
   defp actor(device_id, org) do
     case Repo.one(
            from d in Courtside.Schema.Device,
@@ -393,8 +394,9 @@ defmodule Courtside.Sync do
   @doc """
   The change log for one row (`table` and `key` as pull names them), newest first:
   who changed what, when, and each field's value before and after. Refused changes
-  that named the row are included. `by` is the user who made each change (nil for a
-  device without a user). The row must be in a program `device_id`'s user can read.
+  that named the row are included. `by` is the user who made each change (nil for one
+  from a device without a user, such as the pilot's before sign-in). The row must be in
+  a program `device_id`'s user can read.
   """
   @spec history(String.t(), String.t(), String.t(), String.t(), pos_integer()) ::
           {:ok, [map()]} | {:error, :unknown_organization | :forbidden}
@@ -549,7 +551,7 @@ defmodule Courtside.Sync do
     |> Enum.map(&to_wire(&1, fields))
   end
 
-  # The programs whose rows the actor sees: every one for a device without a user or an
+  # The programs whose rows the actor sees: every one for no user (see actor/2) or an
   # organization admin, otherwise those they hold a role in. Seasons are the
   # organization's, so everyone sees them.
   defp readable_programs(nil), do: :all

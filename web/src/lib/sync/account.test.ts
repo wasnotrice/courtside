@@ -6,7 +6,7 @@ const offline = async () => {
 	throw new TypeError('Failed to fetch');
 };
 const refused = async () => {
-	throw new HttpError(401, "This phone isn't set up.");
+	throw new HttpError(401, "Sign in on this phone.");
 };
 
 function steps(...revocations: (() => Promise<void>)[]) {

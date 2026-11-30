@@ -1,5 +1,5 @@
 defmodule CourtsideWeb.SignInControllerTest do
-  # Not async: one test turns email off app-wide.
+  # Not async: two tests turn email off app-wide.
   use CourtsideWeb.ConnCase, async: false
 
   import Courtside.SyncHelpers
@@ -63,5 +63,16 @@ defmodule CourtsideWeb.SignInControllerTest do
              build_conn()
              |> post(~p"/api/sign-in/code", %{email: "maria@example.com"})
              |> json_response(503)
+  end
+
+  test "without a sender address, or a blank one, asking for a code says email isn't set up" do
+    for unset <- [&blank_sender/0, &no_sender/0] do
+      unset.()
+
+      assert %{"error" => "Email isn't set up yet."} =
+               build_conn()
+               |> post(~p"/api/sign-in/code", %{email: "maria@example.com"})
+               |> json_response(503)
+    end
   end
 end
