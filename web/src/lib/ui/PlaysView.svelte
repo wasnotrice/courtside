@@ -68,7 +68,9 @@ edit it, delete it or add one after it. -->
 		</div>
 	{/each}
 
-	<button class="secondary wide" onclick={() => (sheet = { play: null, after: null })}>+ Add a play at the end</button>
+	{#if app.can('games')}
+		<button class="secondary wide" onclick={() => (sheet = { play: null, after: null })}>+ Add a play at the end</button>
+	{/if}
 </main>
 
 {#if sheet}

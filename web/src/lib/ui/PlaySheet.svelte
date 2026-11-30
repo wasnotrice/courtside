@@ -53,6 +53,7 @@ play has, with the stat pad laid out as on the live screen. -->
 	let err = $state('');
 	let confirmDelete = $state(false);
 	let showHistory = $state(false);
+	const readonly = $derived(!app.can('games'));
 
 	const isMake = $derived(MADE_FIELD_GOALS.includes(draft.stat));
 	// Periods to offer: regulation, any overtime already played, and one more.
@@ -109,9 +110,11 @@ play has, with the stat pad laid out as on the live screen. -->
 
 <Sheet {onclose}>
 	{#if showHistory && play}
-		<HistoryPanel table="plays" key={play.id} row={app.view.plays.get(play.id) ?? play} rules={game.rules} onback={() => (showHistory = false)} />
+		<HistoryPanel table="plays" key={play.id} row={app.view.plays.get(play.id) ?? play} rules={game.rules} canRevert={!readonly} onback={() => (showHistory = false)} />
 	{:else}
-	<h2>{play ? 'Edit play' : 'Add a play'}</h2>
+	<h2>{readonly ? 'Play' : play ? 'Edit play' : 'Add a play'}</h2>
+	<!-- Someone without the Games role sees the play, read-only, and its History. -->
+	<div class="fields" inert={readonly}>
 	<div class="seg two">
 		<button class:on={draft.side === 'us'} onclick={() => (draft.side = 'us')}>Us</button>
 		<button class:on={draft.side === 'them'} onclick={() => (draft.side = 'them')}>Opp</button>
@@ -173,13 +176,17 @@ play has, with the stat pad laid out as on the live screen. -->
 		<label class="field"><span>Clock</span><input inputmode="numeric" placeholder="5:07" bind:value={draft.clock} /></label>
 		<label class="field"><span>Film time</span><input inputmode="numeric" placeholder="12:34" bind:value={draft.film} /></label>
 	</div>
+	</div>
+
 	{#if err}<p class="err" role="alert">{err}</p>{/if}
-	<button class="primary wide" onclick={save}>{play ? 'Save' : 'Add play'}</button>
+	{#if !readonly}<button class="primary wide" onclick={save}>{play ? 'Save' : 'Add play'}</button>{/if}
 	{#if play}
-		{#if onaddafter}
+		{#if onaddafter && !readonly}
 			<button class="secondary wide" onclick={() => onaddafter(play)}>Add a play after this one</button>
 		{/if}
-		{#if confirmDelete}
+		{#if readonly}
+			<!-- Read-only: nothing to delete. -->
+		{:else if confirmDelete}
 			<button class="danger wide" onclick={remove}>Delete this play</button>
 		{:else}
 			<button class="danger-link" onclick={() => (confirmDelete = true)}>Delete play</button>
@@ -190,6 +197,9 @@ play has, with the stat pad laid out as on the live screen. -->
 </Sheet>
 
 <style>
+	.fields {
+		display: contents;
+	}
 	.seg.two {
 		grid-template-columns: 1fr 1fr;
 	}

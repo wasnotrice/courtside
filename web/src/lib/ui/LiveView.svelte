@@ -1,6 +1,7 @@
 <!-- Recording a game as it happens: a player (or Team, or Opp for the other team), then a
 stat; a follow-up question after some plays, which None dismisses; the last few plays. -->
 <script lang="ts">
+	import { rolesNeeded } from '$lib/sync/permissions';
 	import { onMount } from 'svelte';
 	import { FOUL_TYPES, type FoulType, type Stat } from '$lib/sync/basketball';
 	import type { Play, Player } from '$lib/sync/types';
@@ -294,6 +295,13 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 	<button class="chip" {onclick}><span class="jn">{r.jersey || '–'}</span><span class="nm">{nameOf(r.player.id)}</span></button>
 {/snippet}
 
+{#if !app.can('games')}
+	<!-- Reached only by a link or a role taken away mid-game: recording needs Games. -->
+	<main class="live">
+		<p class="note">Recording games needs the {rolesNeeded('games')} role.</p>
+		<button class="secondary wide" onclick={() => (app.gameMode = 'plays')}>See the play-by-play</button>
+	</main>
+{:else}
 <main class="live">
 	{#each rejections as r (r.mutation_id)}<RejectionNote rejection={r} standalone />{/each}
 
@@ -437,6 +445,7 @@ stat; a follow-up question after some plays, which None dismisses; the last few 
 		</ul>
 	{/if}
 </main>
+{/if}
 
 {#if sheet === 'player'}
 	<Sheet onclose={() => (sheet = null)}>

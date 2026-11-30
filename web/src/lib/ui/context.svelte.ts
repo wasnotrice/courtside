@@ -2,6 +2,7 @@
 // screen is open, the practice date, and the toast. Data comes from the sync
 // engine, never from here.
 
+import { allows, type Area } from '$lib/sync/permissions';
 import { getContext, setContext } from 'svelte';
 import type { Sync } from '$lib/sync/index.svelte';
 import type { MutationInput, Program, Season } from '$lib/sync/types';
@@ -39,8 +40,11 @@ export type GameMode = 'live' | 'plays' | 'box';
 
 export type Tab = 'today' | 'games' | 'roster' | 'history' | 'more';
 
-/** The More tab's screens: its menu, the account page, People and Devices for admins, and the sync inspector. */
-export type MoreScreen = 'menu' | 'account' | 'people' | 'devices' | 'sync';
+/**
+ * The More tab's screens: its menu, the account page, People and Devices for admins,
+ * Programs for organization admins, and the sync inspector.
+ */
+export type MoreScreen = 'menu' | 'account' | 'people' | 'devices' | 'programs' | 'sync';
 
 export class AppState {
 	tab = $state<Tab>('today');
@@ -172,13 +176,30 @@ export class AppState {
 		this.more = screen;
 	}
 
-	/** Opens a game: live while it's being played, otherwise its play-by-play. */
+	/**
+	 * Whether this phone's user may make the current program's changes of this kind:
+	 * screens hide what would be refused (see permissions.ts).
+	 */
+	can(area: Area): boolean {
+		const program = this.program;
+		return !!program && allows(this.scope, program.id, area);
+	}
+
+	/** This phone's user's scope (null for a device without a user: full access). */
+	get scope() {
+		return this.sync.snapshot.scope;
+	}
+
+	/**
+	 * Opens a game: live while it's being played (for someone who can record games),
+	 * otherwise its play-by-play.
+	 */
 	openGame(gameId: string, mode?: GameMode) {
 		const game = this.view.games.get(gameId);
 		if (!game) return;
 		this.tab = 'games';
 		this.gameId = gameId;
-		this.gameMode = mode ?? (game.status === 'live' ? 'live' : 'plays');
+		this.gameMode = mode ?? (game.status === 'live' && this.can('games') ? 'live' : 'plays');
 		window.scrollTo(0, 0);
 	}
 

@@ -2,7 +2,7 @@
 <script lang="ts">
 	import type { Game, MutationInput } from '$lib/sync/types';
 	import { getApp } from './context.svelte';
-	import { changedFields, ensureSeason, seasonOf, teamsOf, todayISO } from './domain';
+	import { changedFields, seasonFor, seasonOf, teamsOf, todayISO } from './domain';
 	import { draftOf, matchup, readRules, rulesName, sameRules, teamRules } from './games';
 	import RulesEditor from './RulesEditor.svelte';
 	import HistoryPanel from './HistoryPanel.svelte';
@@ -20,6 +20,7 @@
 	// svelte-ignore state_referenced_locally
 	const start = game;
 	let showHistory = $state(false);
+	const readonly = $derived(!app.can('games'));
 	const plays = $derived(start ? [...view.plays.values()].filter((p) => p.game_id === start.id).length : 0);
 
 	// svelte-ignore state_referenced_locally
@@ -64,9 +65,12 @@
 		const rulesChanged = !start || !sameRules(start.rules, rules);
 		if (!fields && !rulesChanged) return onclose();
 
-		// The first game of a school year starts its season, even offline.
+		// The first game of a school year starts its season, even offline; only a coach
+		// can, so anyone else is told to ask one.
+		const season = seasonFor(view, next.date, app.scope);
+		if ('reason' in season) return (err = season.reason);
 		const changes: MutationInput[] = [
-			...ensureSeason(view, next.date),
+			...season.changes,
 			{ name: 'game.put', args: { ...(fields ?? { id }), ...(rulesChanged ? { rules } : {}) } }
 		];
 		for (const change of changes) {
@@ -75,8 +79,8 @@
 		}
 
 		// Show the season the game is in, so it's in the list.
-		const season = seasonOf(app.view, next.date);
-		if (season && season.id !== app.season?.id) app.chooseSeason(season.id);
+		const shown = seasonOf(app.view, next.date);
+		if (shown && shown.id !== app.season?.id) app.chooseSeason(shown.id);
 		onclose();
 		if (!start) oncreated?.(id);
 	}
@@ -88,9 +92,11 @@
 
 <Sheet {onclose}>
 	{#if showHistory && start}
-		<HistoryPanel table="games" key={start.id} row={view.games.get(start.id) ?? start} onback={() => (showHistory = false)} />
+		<HistoryPanel table="games" key={start.id} row={view.games.get(start.id) ?? start} canRevert={!readonly} onback={() => (showHistory = false)} />
 	{:else}
 	<h2>{start ? 'Game details' : 'New game'}</h2>
+	<!-- Someone without the Games role sees the details, read-only, and their History. -->
+	<div class="fields" inert={readonly}>
 	{#if teams.length > 1 && !start}
 		<label class="field">
 			<span>Team</span>
@@ -127,11 +133,15 @@
 		</div>
 	{/if}
 
+	</div>
+
 	{#if err}<p class="err" role="alert">{err}</p>{/if}
-	<button class="primary wide" onclick={save}>{start ? 'Save' : 'Create game'}</button>
+	{#if !readonly}<button class="primary wide" onclick={save}>{start ? 'Save' : 'Create game'}</button>{/if}
 
 	{#if start}
-		{#if confirmDelete}
+		{#if readonly}
+			<!-- Read-only: nothing to delete. -->
+		{:else if confirmDelete}
 			<div class="note">
 				Delete {matchup(start)}{plays ? ` and its ${plays} play${plays === 1 ? '' : 's'}` : ''}? Every phone loses it once
 				this syncs.
@@ -146,6 +156,9 @@
 </Sheet>
 
 <style>
+	.fields {
+		display: contents;
+	}
 	.rulesline {
 		font-weight: 500;
 	}

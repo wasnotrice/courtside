@@ -173,6 +173,7 @@
 			<button class="secondary" onclick={exportCSV}>Export CSV</button>
 			<button
 				class="secondary"
+				hidden={!app.can('program')}
 				onclick={() => {
 					err = '';
 					editing = {

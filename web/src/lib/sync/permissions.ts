@@ -30,9 +30,7 @@ export function authorize(state: State, mutation: MutationInput, scope: Scope | 
 			return need(scope, program, COACH);
 		}
 		case 'season.put':
-			if (!Object.values(scope.roles).some((roles) => roles.includes('coach'))) {
-				refuse('Only a coach can change seasons.');
-			}
+			if (!startsSeasons(scope)) refuse('Only a coach can change seasons.');
 			return;
 		case 'team.put':
 		case 'player.put':
@@ -78,6 +76,37 @@ export function withCreatedPrograms(scope: Scope | null, base: State, pending: r
 	const roles = { ...scope.roles };
 	for (const id of created) roles[id] = ['admin', 'coach'];
 	return { ...scope, roles };
+}
+
+/**
+ * What a screen offers: changing the program itself (its teams, players, roster and
+ * drills), recording games, or recording practice.
+ */
+export type Area = 'program' | 'games' | 'practice';
+
+const AREA_ROLES: Record<Area, readonly Role[]> = { program: COACH, games: GAMES, practice: PRACTICE };
+
+const ROLE_NAMES: Record<Role, string> = { admin: 'Admin', coach: 'Coach', games: 'Games', practice: 'Practice' };
+
+/** The roles an area needs, as a screen says it: "Coach or Games". */
+export const rolesNeeded = (area: Area) => AREA_ROLES[area].map((r) => ROLE_NAMES[r]).join(' or ');
+
+/**
+ * Whether `scope` may make the program's changes of this kind, so a screen can hide
+ * what would be refused. The same roles `authorize` checks.
+ */
+export function allows(scope: Scope | null, programId: string, area: Area): boolean {
+	return holds(scope, programId, AREA_ROLES[area]);
+}
+
+/** Whether `scope` may start or change seasons: a coach of any program. */
+export function startsSeasons(scope: Scope | null): boolean {
+	return !scope || Object.keys(scope.roles).some((programId) => holds(scope, programId, COACH));
+}
+
+/** Whether `scope` may create programs: an organization admin, or a device without a user. */
+export function createsPrograms(scope: Scope | null): boolean {
+	return !scope || scope.org_admin;
 }
 
 /** Whether `scope` holds any of `roles` in the program. A null scope holds them all. */

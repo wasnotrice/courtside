@@ -11,6 +11,7 @@
 	import Tabs from './Tabs.svelte';
 
 	const app = getApp();
+	const coach = $derived(app.can('program'));
 	const view = $derived(app.view);
 	const program = $derived(app.program!);
 	const season = $derived(app.season);
@@ -212,6 +213,7 @@
 		</ul>
 	{/if}
 
+	{#if coach}
 	<h3>Add players</h3>
 	{#if teams.length > 1}
 		<label class="field">
@@ -226,18 +228,23 @@
 		<textarea bind:value={paste} placeholder={'23 Jordan Reyes\n5 Sam Okafor\n11 Alex Chen'}></textarea>
 	</label>
 	<button class="primary wide" onclick={addPlayers}>Add players{addTeam ? ` to ${addTeam.name}` : ''}</button>
+	{:else}
+		<p class="hint">Only a coach can change the roster.</p>
+	{/if}
 
 	<h3>Teams</h3>
 	<ul class="rlist">
 		{#each teams as t (t.id)}
 			<li>
-				<button class="rrow" onclick={() => editTeam(t)}>
+				<button class="rrow" disabled={!coach} onclick={() => editTeam(t)}>
 					<b>{t.name}</b><span class="muted">{rulesName(teamRules(t))}</span><span class="muted">Edit</span>
 				</button>
 			</li>
 		{/each}
 	</ul>
-	<button class="secondary wide" onclick={() => editTeam(null)}>+ Add team</button>
+	{#if coach}
+		<button class="secondary wide" onclick={() => editTeam(null)}>+ Add team</button>
+	{/if}
 </main>
 <Tabs />
 
@@ -245,9 +252,11 @@
 	{@const entries = entriesOf(editing.player.id)}
 	<Sheet onclose={() => ((editing = null), (showHistory = false))}>
 		{#if showHistory}
-			<HistoryPanel table="players" key={editing.player.id} row={view.players.get(editing.player.id) ?? editing.player} onback={() => (showHistory = false)} />
+			<HistoryPanel table="players" key={editing.player.id} row={view.players.get(editing.player.id) ?? editing.player} canRevert={coach} onback={() => (showHistory = false)} />
 		{:else}
-		<h2>Edit player</h2>
+		<h2>{coach ? 'Edit player' : editing.player.name}</h2>
+		<!-- Someone who isn't a coach sees the player, read-only, and their name history. -->
+		<div class="fields" inert={!coach}>
 		<label class="field"><span>Name</span><input autocomplete="off" bind:value={editing.name} /></label>
 		{#each entries as e (e.id)}
 			<div class="row">
@@ -258,10 +267,11 @@
 				<button class="danger-link" onclick={() => leave(e)}>Remove from team</button>
 			</div>
 		{/each}
+		</div>
 		{#if err}<p class="err" role="alert">{err}</p>{/if}
-		<button class="primary wide" onclick={save}>Save</button>
+		{#if coach}<button class="primary wide" onclick={save}>Save</button>{/if}
 
-		{#if season && teams.some((t) => !entries.some((e) => e.team_id === t.id))}
+		{#if coach && season && teams.some((t) => !entries.some((e) => e.team_id === t.id))}
 			<h3>Add to a team for {season.name}</h3>
 			<div class="row">
 				<select bind:value={editing.joinTeam}>
@@ -292,3 +302,9 @@
 		<button class="primary wide" onclick={saveTeam}>{teamDraft.team ? 'Save' : 'Add team'}</button>
 	</Sheet>
 {/if}
+
+<style>
+	.fields {
+		display: contents;
+	}
+</style>

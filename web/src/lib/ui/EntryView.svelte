@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { rolesNeeded } from '$lib/sync/permissions';
 	import { onMount } from 'svelte';
 	import { getApp } from './context.svelte';
 	import {
@@ -243,7 +244,9 @@
 	<div class="row"><button class="back" onclick={back}>‹ Practice</button><StatusPill /></div>
 	<h1>{drill.name}</h1>
 	<div class="row wrap">
-		<button class="chip" onclick={openSetup}>{setupText(drill.kind, run.setup)} · Change</button>
+		<button class="chip" disabled={!app.can('practice')} onclick={openSetup}>
+			{setupText(drill.kind, run.setup)}{#if app.can('practice')} · Change{/if}
+		</button>
 		<span class="muted">{fmtDate(run.date)}</span>
 	</div>
 	{#if teams.length > 1}
@@ -260,7 +263,8 @@
 	{/each}
 </header>
 
-<main class="entrylist">
+<!-- Someone without the Practice role can look, not enter. -->
+<main class="entrylist" inert={!app.can('practice')}>
 	{#if list.length}
 		<ul class="plist">
 			{#each list as p (p.id)}
@@ -309,7 +313,10 @@
 	<button class="danger-link" onclick={() => (sheet = 'delete')}>Remove this drill from the practice</button>
 </main>
 
-<div class="keypad" role="group" aria-label="Number pad">
+{#if !app.can('practice')}
+	<p class="hint readonly">Recording drill results needs the {rolesNeeded('practice')} role.</p>
+{/if}
+<div class="keypad" role="group" aria-label="Number pad" hidden={!app.can('practice')}>
 	<div class="kphead">
 		{#if selected}
 			<span>{jerseyOf.get(selected.id) ? `#${jerseyOf.get(selected.id)} ` : ''}{selected.name}</span>

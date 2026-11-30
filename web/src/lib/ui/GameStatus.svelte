@@ -58,7 +58,8 @@ the flag when the plays don't add up to it. Marking a game final asks for the sc
 	}
 </script>
 
-<div class="status">
+<!-- Changing a game's status or official score needs a role that records games. -->
+<div class="status" inert={!app.can('games')}>
 	<div class="statusrow">
 		<span class="muted">Status</span>
 		<div class="chips" role="group" aria-label="Game status">
