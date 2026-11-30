@@ -817,7 +817,11 @@ Every merge to main deploys, so each step must be safe on its own:
    sign-in codes"), the server refuses to send codes instead of failing, so it merged
    before Postmark was ready; the sender is a placeholder until the domain is chosen.
 3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
-   Eric creates the coach's account with `bin/user` first.
+   Eric creates the coach's account with `bin/user` first. In three PRs: 3a, the
+   Account page and signing out, on a More tab that replaces Sync (done); 3b, People
+   and Devices for admins, with invites; 3c, Programs, hiding controls by role, and the
+   season message. A program can't lose its last admin unless an organization admin
+   exists.
 4. **Launch:** revoke the pilot's device tokens (`bin/device revoke`); devices without a
    user stop working. The two phones sign in once; stage 1's device switch keeps their
    queues. Then sign-in is required, and the pilot can grow.

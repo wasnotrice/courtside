@@ -37,7 +37,10 @@
 	}
 </script>
 
-<header class="top"><div class="row"><h1>Sync</h1><StatusPill /></div></header>
+<header class="top">
+	<div class="row"><button class="back" onclick={() => (app.more = 'menu')}>‹ More</button><StatusPill /></div>
+	<h1>Sync</h1>
+</header>
 
 <main class="inspector">
 	<label class="switch">

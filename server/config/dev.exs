@@ -49,6 +49,9 @@ config :courtside, CourtsideWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :courtside, dev_routes: true
 
+# The e2e tests sign the dev user in on every run; 5 codes an hour would stop them.
+config :courtside, :sign_in_codes_per_hour, 1_000
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 

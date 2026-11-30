@@ -37,7 +37,10 @@ const remember = (key: string, value: string) => {
 
 export type GameMode = 'live' | 'plays' | 'box';
 
-export type Tab = 'today' | 'games' | 'roster' | 'history' | 'sync';
+export type Tab = 'today' | 'games' | 'roster' | 'history' | 'more';
+
+/** The More tab's screens: its menu, the account page, and the sync inspector. */
+export type MoreScreen = 'menu' | 'account' | 'sync';
 
 export class AppState {
 	tab = $state<Tab>('today');
@@ -50,6 +53,7 @@ export class AppState {
 	/** The Games tab's list of games, or the season's totals. */
 	gamesPane = $state<'games' | 'season'>('games');
 	historyDrill = $state<string | null>(null);
+	more = $state<MoreScreen>('menu');
 	toast = $state('');
 	/** Undo steps, oldest first. In memory only: reloading the app clears them. */
 	private undos = $state.raw<Undo[]>([]);
@@ -158,7 +162,14 @@ export class AppState {
 		this.tab = tab;
 		this.runId = null;
 		this.gameId = null;
+		if (tab === 'more') this.more = 'menu';
 		window.scrollTo(0, 0);
+	}
+
+	/** Opens one of the More tab's screens, such as the sync inspector. */
+	openMore(screen: MoreScreen) {
+		this.go('more');
+		this.more = screen;
 	}
 
 	/** Opens a game: live while it's being played, otherwise its play-by-play. */

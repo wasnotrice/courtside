@@ -54,4 +54,13 @@ defmodule Courtside.DevicesTest do
     assert {:ok, _} = Devices.authenticate(used, later.(400))
     assert :error = Devices.authenticate(unused, later.(366))
   end
+
+  test "names are cut to 60 characters, at creation and on renaming", %{org: org} do
+    long = String.duplicate("x", 70)
+    {device, _} = Devices.create!(org, long)
+    assert String.length(device.name) == 60
+    assert {:ok, %{name: renamed}} = Devices.rename(device, long <> "y")
+    assert String.length(renamed) == 60
+    assert {:error, :blank} = Devices.rename(device, "   ")
+  end
 end

@@ -2,6 +2,7 @@
 // call the engine's methods; they never touch the store or transport.
 
 import { DexieDeviceStore, requestCode, setUpDevice, signIn, tokenFrom, type DeviceInfo } from './device';
+import { signOut, type SignOutResult } from './account';
 import { DexieStore } from './dexie-store';
 import { SyncEngine, type SyncSnapshot } from './engine';
 import {
@@ -12,7 +13,7 @@ import {
 	verifySignInCode,
 	type ServerConfig
 } from './transport';
-import type { HistoryEntry } from './types';
+import type { AccountDevice, AccountResponse, HistoryEntry } from './types';
 
 export type { MutateResult, Phase, SyncSnapshot } from './engine';
 export type * from './types';
@@ -70,7 +71,7 @@ export async function enterLink(text: string): Promise<string | null> {
 
 export interface Sync {
 	readonly engine: SyncEngine;
-	/** This phone's device: its name and organization. */
+	/** This phone's device: its name and organization. Reactive: renaming it updates it. */
 	readonly device: DeviceInfo;
 	readonly snapshot: SyncSnapshot;
 	/**
@@ -82,6 +83,15 @@ export interface Sync {
 	readonly persisted: boolean | null;
 	/** A row's change log, newest first, from the server. Fails without a connection. */
 	history(table: string, key: string): Promise<HistoryEntry[]>;
+	/** Who this phone's user is, and their devices. Needs a connection. */
+	account(): Promise<AccountResponse>;
+	renameDevice(id: string, name: string): Promise<AccountDevice>;
+	revokeDevice(id: string): Promise<void>;
+	/**
+	 * Revokes this phone's tokens, then deletes this organization's local data (pending
+	 * changes included) and the stored tokens. Reload afterward. Needs a connection.
+	 */
+	signOut(): Promise<SignOutResult>;
 }
 
 /** Asks for a sign-in code by email. Returns why it couldn't, or null: check your email. */
@@ -104,8 +114,9 @@ async function openSync(device: DeviceInfo): Promise<Sync> {
 	const server: ServerConfig = { baseUrl, token: device.token, organizationId: device.organizationId };
 	const transport = new HttpTransport(server);
 	const previous = await deviceStore.loadPrevious();
+	const store = new DexieStore(server.organizationId);
 	const engine = await SyncEngine.open({
-		store: new DexieStore(server.organizationId),
+		store,
 		deviceId: device.id,
 		previousDevice: previous
 			? {
@@ -118,6 +129,7 @@ async function openSync(device: DeviceInfo): Promise<Sync> {
 		pokes: new PhoenixPokes(server)
 	});
 
+	let current = $state.raw(device);
 	let snapshot = $state.raw(engine.snapshot);
 	engine.subscribe((s) => (snapshot = s));
 	engine.start();
@@ -126,12 +138,42 @@ async function openSync(device: DeviceInfo): Promise<Sync> {
 
 	return {
 		engine,
-		device,
+		get device() {
+			return current;
+		},
 		get snapshot() {
 			return snapshot;
 		},
 		persisted,
-		history: async (table, key) => (await transport.history(table, key)).entries
+		history: async (table, key) => (await transport.history(table, key)).entries,
+		account: () => transport.account(),
+		renameDevice: async (id, name) => {
+			const renamed = await transport.renameDevice(id, name);
+			// This phone's own name is also stored with its token, for the More tab.
+			if (renamed.current) {
+				current = { ...current, name: renamed.name };
+				await deviceStore.save(current);
+			}
+			return renamed;
+		},
+		revokeDevice: (id) => transport.revokeDevice(id),
+		signOut: async () => {
+			if (engine.snapshot.offline) return { ok: false, reason: 'Turn off "Simulate offline" to sign out.' };
+			const kept = await deviceStore.loadPrevious();
+			return signOut({
+				revocations: [
+					() => transport.revokeDevice(current.id),
+					...(kept
+						? [() => new HttpTransport({ baseUrl, token: kept.token, organizationId: kept.organizationId }).revokeDevice(kept.id)]
+						: [])
+				],
+				eraseLocalData: async () => {
+					await engine.close();
+					await store.reset();
+				},
+				forgetDevice: () => deviceStore.clear()
+			});
+		}
 	};
 }
 

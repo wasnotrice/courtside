@@ -15,6 +15,6 @@
 	});
 </script>
 
-<button class="pill {status.cls}" style="border:0" onclick={() => app.go('sync')} title="Open the sync inspector">
+<button class="pill {status.cls}" style="border:0" onclick={() => app.openMore('sync')} title="Open the sync inspector">
 	<i aria-hidden="true"></i>{status.text}
 </button>

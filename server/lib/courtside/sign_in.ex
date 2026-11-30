@@ -20,7 +20,6 @@ defmodule Courtside.SignIn do
 
   @valid_minutes 10
   @max_attempts 5
-  @max_per_hour 5
 
   @doc """
   Emails a code to `email` if its user may sign in. `:ok` either way, so callers can't
@@ -38,7 +37,7 @@ defmodule Courtside.SignIn do
       # parallel requests from getting past the hourly limit.
       {:ok, to_send} =
         Database.write_transaction(fn ->
-          with true <- sent_this_hour(email, now) < @max_per_hour,
+          with true <- sent_this_hour(email, now) < max_per_hour(),
                {user, _org} <- signable(email, now) do
             code = new_code()
 
@@ -147,6 +146,10 @@ defmodule Courtside.SignIn do
       :count
     )
   end
+
+  # Codes per email per hour: 5, except in dev (config/dev.exs), where repeated test runs
+  # sign the same dev user in.
+  defp max_per_hour, do: Application.get_env(:courtside, :sign_in_codes_per_hour, 5)
 
   # Codes are kept a day, long enough to count them per hour, then deleted.
   defp prune(now),

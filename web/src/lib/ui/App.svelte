@@ -11,7 +11,7 @@
 	import ProgramSetup from './ProgramSetup.svelte';
 	import RosterView from './RosterView.svelte';
 	import SignIn from './SignIn.svelte';
-	import SyncInspector from './SyncInspector.svelte';
+	import MoreView from './MoreView.svelte';
 
 	/** `notice`: why a setup link opened at startup didn't work. */
 	let { sync, notice = null }: { sync: Sync; notice?: string | null } = $props();
@@ -32,10 +32,10 @@
 </script>
 
 <div class="wrap-app">
-	{#if app.sync.snapshot.phase === 'notSetUp' && app.tab !== 'sync'}
+	{#if app.sync.snapshot.phase === 'notSetUp' && app.tab !== 'more'}
 		<!-- The server refused this phone's token: revoked, or expired. -->
 		<SignIn waiting={app.sync.snapshot.pending.length} />
-	{:else if !app.program && app.tab !== 'sync'}
+	{:else if !app.program && app.tab !== 'more'}
 		<ProgramSetup />
 	{:else if app.tab === 'today' && app.runId && app.view.runs.has(app.runId)}
 		{#key app.runId}
@@ -57,8 +57,8 @@
 		<RosterView />
 	{:else if app.tab === 'history'}
 		<HistoryView />
-	{:else if app.tab === 'sync'}
-		<SyncInspector />
+	{:else if app.tab === 'more'}
+		<MoreView />
 	{:else}
 		<PracticeView />
 	{/if}

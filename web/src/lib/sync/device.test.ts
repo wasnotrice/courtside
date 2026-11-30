@@ -18,6 +18,9 @@ class MemoryDeviceStore implements DeviceStore {
 	async savePrevious(device: DeviceInfo | null) {
 		this.previous = device;
 	}
+	async clear() {
+		this.device = this.previous = null;
+	}
 }
 
 const ORG = 'c0000000-0000-4000-8000-000000000001';
@@ -158,5 +161,10 @@ describe('DexieDeviceStore', () => {
 		await new DexieDeviceStore(name).savePrevious(null);
 		expect(await new DexieDeviceStore(name).loadPrevious()).toBeNull();
 		expect(await new DexieDeviceStore(name).load()).toEqual(device);
+
+		await new DexieDeviceStore(name).savePrevious(previous);
+		await new DexieDeviceStore(name).clear();
+		expect(await new DexieDeviceStore(name).load()).toBeNull();
+		expect(await new DexieDeviceStore(name).loadPrevious()).toBeNull();
 	});
 });
