@@ -128,6 +128,23 @@ Online only, never synced, and needing the device token:
   device the caller may manage: their own (a device without a user, only itself).
   403 otherwise.
 
+A program's admins (and organization admins, and until launch a device without a
+user) manage its people, online only, under `/api/programs/:program_id`:
+
+- `GET …/people`: each person's `{id, name, email, roles, status, invite_expires_at}`,
+  where status is `signed_in`, `invited` or `expired`.
+- `POST …/people {name, email, roles}` invites: creates the user if the email is new,
+  grants the roles, starts their 7 days, and emails how to get the app and sign in.
+  Answers `{person, emailed}`; `emailed` is false while the server can't send email.
+- `PUT …/people/:user_id {roles}` sets their roles; none removes them from the
+  program (204). Refused (422) if it would leave the program without an admin and
+  the organization has none.
+- `POST …/people/:user_id/invite` resends the invite and restarts its 7 days.
+- `GET …/devices`: the devices of everyone in the program. An admin may revoke them
+  with `DELETE /api/devices/:id`; renaming stays the owner's.
+
+Any other program, including another organization's, is a 403.
+
 Signing out revokes the phone's own device (so it needs a connection), then deletes
 that organization's local database, pending changes included, and the stored token.
 The phone warns first if changes are waiting, offering to sync first.

@@ -272,6 +272,25 @@ export interface AccountResponse {
 	devices: AccountDevice[];
 }
 
+/** Someone with a role in a program, for its admins (GET /api/programs/:id/people). */
+export interface Person {
+	id: string;
+	name: string;
+	email: string;
+	roles: Role[];
+	status: 'signed_in' | 'invited' | 'expired';
+	/** When their invite stops working, if they haven't signed in; ISO timestamp. */
+	invite_expires_at: string | null;
+}
+
+/** A device of someone in a program, for its admins (GET /api/programs/:id/devices). */
+export interface ProgramDevice {
+	id: string;
+	name: string;
+	last_used_at: string;
+	user: { id: string; name: string };
+}
+
 /** One change to a row, from the server's change log (GET /api/history). */
 export interface HistoryEntry {
 	version: number;

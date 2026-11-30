@@ -819,7 +819,7 @@ Every merge to main deploys, so each step must be safe on its own:
 3. **Screens:** Account, People, Devices, Programs, signing out, and the invite email.
    Eric creates the coach's account with `bin/user` first. In three PRs: 3a, the
    Account page and signing out, on a More tab that replaces Sync (done); 3b, People
-   and Devices for admins, with invites; 3c, Programs, hiding controls by role, and the
+   and Devices for admins, with invites and the invite email (done); 3c, Programs, hiding controls by role, and the
    season message. A program can't lose its last admin unless an organization admin
    exists.
 4. **Launch:** revoke the pilot's device tokens (`bin/device revoke`); devices without a

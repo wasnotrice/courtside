@@ -35,7 +35,7 @@ defmodule CourtsideWeb.AccountController do
   def rename(conn, _params), do: error(conn, :bad_request, "Send a name.")
 
   def revoke(%{assigns: %{device: actor}} = conn, %{"id" => id}) do
-    case manageable(id, actor) do
+    case revocable(id, actor) do
       {:ok, device} ->
         # Already revoked by a request racing this one: just as gone.
         _ = Devices.revoke(device.id)
@@ -43,6 +43,16 @@ defmodule CourtsideWeb.AccountController do
 
       {:error, :forbidden} ->
         forbidden(conn)
+    end
+  end
+
+  # Its owner, or an admin of someone it belongs to (Accounts.may_revoke?/2).
+  defp revocable(id, actor) do
+    with %{} = device <- Devices.get(id),
+         true <- Courtside.Accounts.may_revoke?(actor, device) do
+      {:ok, device}
+    else
+      _ -> {:error, :forbidden}
     end
   end
 

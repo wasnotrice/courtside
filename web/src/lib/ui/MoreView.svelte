@@ -1,16 +1,24 @@
-<!-- The More tab: the account page and the sync inspector (later, People, Devices and Programs). -->
+<!-- The More tab: the account page, People and Devices for admins, and the sync inspector. -->
 <script lang="ts">
+	import { administersAny } from '$lib/sync/people';
 	import AccountView from './AccountView.svelte';
+	import DevicesView from './DevicesView.svelte';
+	import PeopleView from './PeopleView.svelte';
 	import { getApp } from './context.svelte';
 	import RejectionCount from './RejectionCount.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import SyncInspector from './SyncInspector.svelte';
 
 	const app = getApp();
+	const admin = $derived(administersAny(app.sync.snapshot.scope));
 </script>
 
 {#if app.more === 'account'}
 	<AccountView />
+{:else if app.more === 'people'}
+	<PeopleView />
+{:else if app.more === 'devices'}
+	<DevicesView />
 {:else if app.more === 'sync'}
 	<SyncInspector />
 {:else}
@@ -20,6 +28,16 @@
 			<b>Account</b>
 			<span class="muted">{app.sync.device.name}</span>
 		</button>
+		{#if admin}
+			<button class="card" onclick={() => (app.more = 'people')}>
+				<b>People</b>
+				<span class="muted">Invite people and choose what they can do</span>
+			</button>
+			<button class="card" onclick={() => (app.more = 'devices')}>
+				<b>Devices</b>
+				<span class="muted">Everyone's phones, to sign out a lost one</span>
+			</button>
+		{/if}
 		<button class="card" onclick={() => (app.more = 'sync')}>
 			<b>Sync<RejectionCount /></b>
 			<span class="muted">Pending changes, rejections and storage</span>
