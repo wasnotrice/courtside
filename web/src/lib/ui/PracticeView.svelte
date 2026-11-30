@@ -3,8 +3,9 @@
 	import LostNotes from './LostNotes.svelte';
 	import { getApp } from './context.svelte';
 	import {
+		addDays,
+		dayLabel,
 		drillsByUse,
-		fmtDate,
 		KINDS,
 		readSetup,
 		results,
@@ -25,6 +26,13 @@
 
 	const app = getApp();
 	const view = $derived(app.view);
+	const today = todayISO();
+	let picker: HTMLInputElement;
+
+	// The phone's date picker can clear the date; that means today.
+	function chooseDate(value: string) {
+		app.date = value || today;
+	}
 	const program = $derived(app.program!);
 	const runs = $derived(runsOn(view, app.date).filter((r) => r.program_id === program.id));
 	// Everyone on the program's rosters for the season this date falls in.
@@ -104,10 +112,31 @@
 
 <header class="top">
 	<div class="row"><h1>Practice</h1><StatusPill /></div>
-	<div class="row wrap">
-		<label class="date"><span class="sr">Practice date</span><input type="date" bind:value={app.date} /></label>
-		<span class="muted">{app.date === todayISO() ? 'Today' : fmtDate(app.date)}</span>
+	<!-- The date new drills go on. Tapping the middle opens the phone's date picker. -->
+	<div class="daystep" class:other={app.date !== today}>
+		<button aria-label="Previous day" onclick={() => (app.date = addDays(app.date, -1))}>‹</button>
+		<label>
+			<span class="sr">Practice date</span>
+			<span aria-hidden="true">{dayLabel(app.date, today)}</span>
+			<input
+				type="date"
+				bind:this={picker}
+				value={app.date}
+				onchange={(e) => chooseDate(e.currentTarget.value)}
+				onclick={() => {
+					try {
+						picker.showPicker();
+					} catch {
+						// Older browsers open it on their own.
+					}
+				}}
+			/>
+		</label>
+		<button aria-label="Next day" onclick={() => (app.date = addDays(app.date, 1))}>›</button>
 	</div>
+	{#if app.date !== today}
+		<button class="link back" onclick={() => (app.date = today)}>Back to today</button>
+	{/if}
 	<ScopeBar />
 </header>
 
