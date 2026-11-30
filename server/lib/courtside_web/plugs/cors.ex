@@ -23,7 +23,7 @@ defmodule CourtsideWeb.Plugs.CORS do
 
   defp preflight(%{method: "OPTIONS"} = conn) do
     conn
-    |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS")
     |> put_resp_header("access-control-allow-headers", "content-type, authorization")
     |> put_resp_header("access-control-max-age", "86400")
     |> send_resp(204, "")

@@ -29,6 +29,8 @@ export interface DeviceStore {
 	 */
 	loadPrevious(): Promise<DeviceInfo | null>;
 	savePrevious(device: DeviceInfo | null): Promise<void>;
+	/** Forgets the device and any kept from a switch: this phone is signed out. */
+	clear(): Promise<void>;
 }
 
 /** What GET /api/device answers for a token. */
@@ -176,6 +178,10 @@ export class DexieDeviceStore implements DeviceStore {
 	async savePrevious(device: DeviceInfo | null): Promise<void> {
 		if (device) await this.db.device.put({ key: 'previous', ...device });
 		else await this.db.device.delete('previous');
+	}
+
+	async clear(): Promise<void> {
+		await this.db.device.clear();
 	}
 
 	private async get(key: 'this' | 'previous'): Promise<DeviceInfo | null> {

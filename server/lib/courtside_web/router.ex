@@ -34,6 +34,9 @@ defmodule CourtsideWeb.Router do
     get "/pull", SyncController, :pull
     get "/history", SyncController, :history
     get "/device", DeviceController, :show
+    get "/account", AccountController, :show
+    patch "/devices/:id", AccountController, :rename
+    delete "/devices/:id", AccountController, :revoke
   end
 
   # Anything else under /api is a JSON 404, not the web app.

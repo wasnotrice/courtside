@@ -110,7 +110,7 @@
 <main>
 	<LostNotes kind="run" />
 	{#if rejected}
-		<button class="note banner" onclick={() => app.go('sync')}>
+		<button class="note banner" onclick={() => app.openMore('sync')}>
 			{rejected} change{rejected === 1 ? ' was' : 's were'} not saved. Review in Sync.
 		</button>
 	{/if}

@@ -95,6 +95,7 @@ export class SyncEngine {
 	private listeners = new Set<(s: SyncSnapshot) => void>();
 
 	private looping = false;
+	private closed = false;
 	private running: Promise<void> = Promise.resolve();
 	private again = false;
 	private failures = 0;
@@ -150,6 +151,7 @@ export class SyncEngine {
 	 * queue one more round, so push and pull never overlap.
 	 */
 	sync(): Promise<void> {
+		if (this.closed) return this.running;
 		this.clearRetry();
 		this.again = true;
 		if (!this.looping) {
@@ -209,6 +211,16 @@ export class SyncEngine {
 	stop() {
 		this.clearRetry();
 		for (const fn of this.teardown.splice(0)) fn();
+	}
+
+	/**
+	 * Stops for good: no more rounds, and waits for one already running, so nothing is
+	 * written after, for example, its data is deleted on signing out.
+	 */
+	async close() {
+		this.closed = true;
+		this.stop();
+		await this.running;
 	}
 
 	// --- internals -------------------------------------------------------------

@@ -6,7 +6,7 @@
 
 import { Socket } from 'phoenix';
 import type { DeviceResponse, SignInResponse } from './device';
-import type { HistoryEntry, PullResponse, PushRequest, PushResponse } from './types';
+import type { AccountDevice, AccountResponse, HistoryEntry, PullResponse, PushRequest, PushResponse } from './types';
 
 export interface Transport {
 	push(request: PushRequest): Promise<PushResponse>;
@@ -67,6 +67,24 @@ export class HttpTransport implements Transport {
 	history(table: string, key: string): Promise<{ entries: HistoryEntry[] }> {
 		const query = new URLSearchParams({ table, key });
 		return this.request(`/api/history?${query}`, { method: 'GET' });
+	}
+
+	/** Who this phone's user is, and their devices (GET /api/account). Needs a connection. */
+	account(): Promise<AccountResponse> {
+		return this.request('/api/account', { method: 'GET' });
+	}
+
+	renameDevice(id: string, name: string): Promise<AccountDevice> {
+		return this.request(`/api/devices/${encodeURIComponent(id)}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ name })
+		});
+	}
+
+	/** Revokes a device; revoking this phone's own signs it out. */
+	async revokeDevice(id: string): Promise<void> {
+		await this.request(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
 	}
 
 	private request<T>(path: string, init: RequestInit): Promise<T> {

@@ -118,6 +118,20 @@ token:
 The phone then stores the token as it does a setup link's, keeping the device it
 replaces until the switch is settled (see "Device tokens").
 
+## Account and signing out
+
+Online only, never synced, and needing the device token:
+
+- `GET /api/account` answers the device's user (`{name, email}`, or null for a device
+  without one) and their devices (`{id, name, last_used_at, this}`).
+- `PATCH /api/devices/:id {name}` renames, and `DELETE /api/devices/:id` revokes, a
+  device the caller may manage: their own (a device without a user, only itself).
+  403 otherwise.
+
+Signing out revokes the phone's own device (so it needs a connection), then deletes
+that organization's local database, pending changes included, and the stored token.
+The phone warns first if changes are waiting, offering to sync first.
+
 ## Users and roles
 
 A device can belong to a user (`Courtside.Accounts`), who holds roles per program:

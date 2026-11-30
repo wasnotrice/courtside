@@ -16,6 +16,9 @@ defmodule Courtside.Devices do
   # A token unused this long stops working. It never expires mid-season.
   @max_idle_days 365
 
+  # The longest device name, in characters; longer names are cut.
+  @max_name 60
+
   @doc """
   Creates a device in `organization_id` named `name`. Returns the device and its
   token, which exists nowhere else: show it once.
@@ -32,7 +35,7 @@ defmodule Courtside.Devices do
       Repo.insert!(%Device{
         organization_id: organization_id,
         user_id: opts[:user] && opts[:user].id,
-        name: name,
+        name: String.slice(name, 0, @max_name),
         token_hash: hash(token),
         last_used_at: now
       })
@@ -83,6 +86,42 @@ defmodule Courtside.Devices do
       :ok
     else
       _ -> {:error, :not_found}
+    end
+  end
+
+  @doc "The user's devices, oldest first."
+  @spec list_for_user(String.t()) :: [Device.t()]
+  def list_for_user(user_id),
+    do:
+      Repo.all(from d in Device, where: d.user_id == ^user_id, order_by: [d.inserted_at, d.name])
+
+  @doc "The device with this id, or nil (also for an id that isn't a UUID)."
+  @spec get(term()) :: Device.t() | nil
+  def get(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> Repo.get(Device, uuid)
+      :error -> nil
+    end
+  end
+
+  @doc """
+  Whether `actor` (the device making the request) may rename or revoke `device`: its
+  user's own devices, or, for a device without a user, only itself.
+  """
+  @spec manageable_by?(Device.t(), Device.t()) :: boolean()
+  def manageable_by?(%Device{} = device, %Device{user_id: nil} = actor), do: device.id == actor.id
+  def manageable_by?(%Device{} = device, %Device{} = actor), do: device.user_id == actor.user_id
+
+  @doc "Renames a device. The name is trimmed; a blank one is refused."
+  @spec rename(Device.t(), String.t()) :: {:ok, Device.t()} | {:error, :blank}
+  def rename(%Device{} = device, name) when is_binary(name) do
+    case String.trim(name) do
+      "" ->
+        {:error, :blank}
+
+      name ->
+        {:ok,
+         device |> Ecto.Changeset.change(name: String.slice(name, 0, @max_name)) |> Repo.update!()}
     end
   end
 

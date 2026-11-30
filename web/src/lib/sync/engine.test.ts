@@ -759,3 +759,33 @@ describe('access from the server', () => {
 	});
 });
 
+
+describe('closing', () => {
+	it('waits for a round in progress and starts no more', async () => {
+		const server = new FakeServer();
+		const { engine, transport } = await device(server);
+		let pulls = 0;
+		let release!: () => void;
+		const pull = transport.pull.bind(transport);
+		transport.pull = async (clientId, cursor) => {
+			pulls++;
+			await new Promise<void>((r) => (release = r));
+			return pull(clientId, cursor);
+		};
+
+		const round = engine.sync();
+		await new Promise((r) => setTimeout(r, 0));
+		let closed = false;
+		const closing = engine.close().then(() => (closed = true));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(closed).toBe(false);
+
+		release();
+		await closing;
+		await round;
+		expect(closed).toBe(true);
+
+		await engine.sync();
+		expect(pulls).toBe(1);
+	});
+});

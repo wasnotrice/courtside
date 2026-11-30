@@ -28,9 +28,10 @@ async function gamesList(page: Page) {
 	await page.getByRole('tab', { name: 'Games', exact: true }).click();
 }
 
-/** The Sync tab's "Simulate offline" switch. Leaves the phone on the Games list. */
+/** The sync inspector's "Simulate offline" switch (More → Sync). Leaves the phone on the Games list. */
 async function setOffline(page: Page, on: boolean) {
-	await tab(page, 'Sync').click();
+	await tab(page, 'More').click();
+	await page.getByRole('button', { name: /^Sync/ }).click();
 	const box = page.getByLabel('Simulate offline');
 	if ((await box.isChecked()) !== on) await box.click();
 	await gamesList(page);

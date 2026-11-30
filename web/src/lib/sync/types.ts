@@ -256,6 +256,22 @@ export interface PullResponse {
 	};
 }
 
+/** A device as the account endpoints describe it. */
+export interface AccountDevice {
+	id: string;
+	name: string;
+	/** ISO timestamp, updated at most hourly. */
+	last_used_at: string;
+	/** Whether it's the device making the request: this phone. */
+	current: boolean;
+}
+
+/** GET /api/account: the user (null for a device without one) and their devices. */
+export interface AccountResponse {
+	user: { name: string; email: string } | null;
+	devices: AccountDevice[];
+}
+
 /** One change to a row, from the server's change log (GET /api/history). */
 export interface HistoryEntry {
 	version: number;
