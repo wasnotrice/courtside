@@ -16,6 +16,7 @@ Revert for each edit. Shown inside the sheet that edits the row. Needs a connect
 		key,
 		row,
 		rules,
+		canRevert = true,
 		onback
 	}: {
 		table: HistoryTable;
@@ -24,6 +25,8 @@ Revert for each edit. Shown inside the sheet that edits the row. Needs a connect
 		row: object;
 		/** The game's rules, to name periods. */
 		rules?: Rules;
+		/** Whether the user may change the row: reverting sends an ordinary change. */
+		canRevert?: boolean;
 		onback: () => void;
 	} = $props();
 
@@ -148,7 +151,7 @@ Revert for each edit. Shown inside the sheet that edits the row. Needs a connect
 							<button class="link" onclick={() => revert(e, oldest)}>Revert anyway</button>
 							<button class="link" onclick={() => (confirming = null)}>Cancel</button>
 						</div>
-					{:else if revertOf(table, key, e, oldest)}
+					{:else if canRevert && revertOf(table, key, e, oldest)}
 						<div class="acts"><button class="link" onclick={() => revert(e, oldest)}>Revert</button></div>
 					{/if}
 				{/if}

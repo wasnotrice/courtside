@@ -106,7 +106,9 @@
 		</div>
 	{/if}
 
-	<button class="primary wide" onclick={() => (creating = true)}>+ New game</button>
+	{#if app.can('games')}
+		<button class="primary wide" onclick={() => (creating = true)}>+ New game</button>
+	{/if}
 	{/if}
 </main>
 <Tabs />

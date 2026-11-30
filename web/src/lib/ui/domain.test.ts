@@ -5,6 +5,7 @@ import { emptyState } from '$lib/sync/types';
 import {
 	changedFields,
 	ensureSeason,
+	seasonFor,
 	fmtTime,
 	parseNum,
 	parseRoster,
@@ -100,5 +101,21 @@ describe('changedFields', () => {
 		expect(changedFields(before, { ...before, name: 'Ana B' })).toEqual({ id: 'p', name: 'Ana B' });
 		expect(changedFields(before, { ...before })).toBeNull();
 		expect(changedFields(undefined, before)).toEqual(before);
+	});
+});
+
+describe('seasonFor', () => {
+	const games = { id: 's', org_admin: false, roles: { [PROGRAM]: ['games' as const] } };
+	const state = () => structure().reduce((s, m) => apply(s, m), emptyState());
+
+	it('needs nothing when a season includes the date', () => {
+		expect(seasonFor(state(), '2026-11-06', games)).toEqual({ changes: [] });
+	});
+
+	it('starts the school year for a coach, and asks anyone else to get a coach to', () => {
+		expect(seasonFor(state(), '2027-09-01', null)).toEqual({
+			changes: [{ name: 'season.put', args: { id: expect.any(String), name: '2027–28', starts_on: '2027-08-01', ends_on: '2028-07-31' } }]
+		});
+		expect(seasonFor(state(), '2027-09-01', games)).toEqual({ reason: 'Ask a coach to start the 2027–28 season.' });
 	});
 });

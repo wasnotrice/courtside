@@ -23,11 +23,12 @@ score from the plays, and the switch between Live, Plays and Box. -->
 		if (unsynced > 0 && (snap.offline || snap.phase === 'retrying')) sheet = 'leave';
 		else app.gameId = null;
 	}
-	const MODES: [GameMode, string][] = [
-		['live', 'Live'],
-		['plays', 'Plays'],
-		['box', 'Box']
-	];
+	// Live entry only for someone who can record games.
+	const MODES = $derived(
+		([['live', 'Live'], ['plays', 'Plays'], ['box', 'Box']] as [GameMode, string][]).filter(
+			([mode]) => mode !== 'live' || app.can('games')
+		)
+	);
 </script>
 
 <header class="top game">

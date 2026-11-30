@@ -1,18 +1,9 @@
 // An admin invites someone, who signs in on their own phone with the code emailed to
 // them. Both emails land in the dev mailbox (http://localhost:4000/dev/mailbox).
-import { devices, expect, request, test, type Browser } from '@playwright/test';
+import { devices, expect, test, type Browser } from '@playwright/test';
+import { codesFor, MAIL_WAIT, mailTo } from './mailbox';
 
-const API = process.env.COURTSIDE_API ?? 'http://localhost:4000';
 const BASE = process.env.COURTSIDE_URL ?? 'https://localhost:5173';
-
-type Mail = { to: unknown; subject: string; text_body: string };
-
-async function mailTo(email: string): Promise<Mail[]> {
-	const api = await request.newContext();
-	const { data } = (await (await api.get(`${API}/dev/mailbox/json`)).json()) as { data: Mail[] };
-	await api.dispose();
-	return data.filter((m) => JSON.stringify(m.to).includes(email));
-}
 
 async function phone(browser: Browser, hash = '') {
 	const context = await browser.newContext({ ...devices['iPhone 13'], baseURL: BASE, ignoreHTTPSErrors: true });
@@ -36,21 +27,38 @@ test('an admin invites someone, who signs in with an emailed code', async ({ bro
 	await admin.getByLabel('Name').fill(`${first} Reyes`);
 	await admin.getByLabel('Email').fill(email);
 	await admin.getByRole('button', { name: 'Invite', exact: true }).click();
-	await expect(admin.getByText(`${first} Reyes`)).toBeVisible();
-	await expect(admin.getByText(/Invited, expires/)).toBeVisible();
+	// In the list (the toast names them too).
+	await expect(admin.locator('.person', { hasText: `${first} Reyes` })).toContainText(/Invited, expires/);
 
-	await expect.poll(async () => (await mailTo(email)).length).toBe(1);
+	await expect.poll(async () => (await mailTo(email)).length, MAIL_WAIT).toBe(1);
 	expect((await mailTo(email))[0].text_body).toContain('Add to Home Screen');
 
 	// Jordan signs in on a phone of their own.
 	const jordan = await phone(browser);
 	await jordan.getByLabel('Email').fill(email);
 	await jordan.getByRole('button', { name: 'Email me a code' }).click();
-	await expect.poll(async () => (await mailTo(email)).length).toBe(2);
-	const code = (await mailTo(email)).map((m) => m.text_body.match(/\b\d{6}\b/)?.[0]).find(Boolean)!;
+	await expect.poll(async () => (await mailTo(email)).length, MAIL_WAIT).toBe(2);
+	const [code] = await codesFor(email);
 	await jordan.getByLabel('Code').fill(code);
 	await jordan.getByRole('button', { name: 'Sign in' }).click();
 	await expect(jordan.getByText('All saved')).toBeVisible();
+
+	// Jordan has only the Games role: games yes, practice and the roster no.
+	const tab = (name: string) => jordan.locator('nav.tabs').getByRole('button', { name: new RegExp(`^${name}`) });
+	await tab('Games').click();
+	await expect(jordan.getByRole('button', { name: '+ New game' })).toBeVisible();
+	await tab('Practice').click();
+	await expect(jordan.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(jordan.getByRole('button', { name: '+ Add a drill' })).toHaveCount(0);
+	await tab('Roster').click();
+	await expect(jordan.getByText('Only a coach can change the roster.')).toBeVisible();
+	// A player opens read-only, with their history still in reach.
+	await jordan.locator('.prow-r').first().click();
+	await expect(jordan.getByRole('button', { name: 'Name history' })).toBeVisible();
+	await expect(jordan.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+	await jordan.keyboard.press('Escape');
+	await tab('More').click();
+	await expect(jordan.getByRole('button', { name: /^People/ })).toHaveCount(0);
 
 	// The admin now sees Jordan's phone among the devices.
 	await admin.getByRole('button', { name: '‹ More' }).click();
@@ -64,7 +72,7 @@ test('an admin invites someone, who signs in with an emailed code', async ({ bro
 	await row.getByRole('button', { name: 'Edit' }).click();
 	await row.getByRole('checkbox', { checked: true }).uncheck();
 	await row.getByRole('button', { name: /^Remove from/ }).click();
-	await expect(admin.getByText(`${first} Reyes`)).toHaveCount(0);
+	await expect(admin.locator('.person', { hasText: `${first} Reyes` })).toHaveCount(0);
 	await jordan.reload();
 	await expect(jordan.getByText('Sign in', { exact: true })).toBeVisible();
 });

@@ -2,6 +2,7 @@
 // functions over the sync view; nothing here writes.
 
 import { seasonOf } from '$lib/sync/mutators';
+import { startsSeasons } from '$lib/sync/permissions';
 import {
 	resultKey,
 	type Drill,
@@ -10,6 +11,7 @@ import {
 	type Player,
 	type Result,
 	type Run,
+	type Scope,
 	type State,
 	type Team
 } from '$lib/sync/types';
@@ -141,6 +143,17 @@ export function schoolYear(date: string) {
 	const y = Number(date.slice(0, 4));
 	const start = Number(date.slice(5, 7)) >= 8 ? y : y - 1;
 	return { name: `${start}–${String(start + 1).slice(2)}`, starts_on: `${start}-08-01`, ends_on: `${start + 1}-07-31` };
+}
+
+/**
+ * What to queue so a season includes `date`, for someone with `scope`: nothing if one
+ * does, the new school year's season for a coach, or, for anyone else, the reason
+ * they can't (only coaches start seasons).
+ */
+export function seasonFor(state: State, date: string, scope: Scope | null): { changes: MutationInput[] } | { reason: string } {
+	if (seasonOf(state, date)) return { changes: [] };
+	if (!startsSeasons(scope)) return { reason: `Ask a coach to start the ${schoolYear(date).name} season.` };
+	return { changes: ensureSeason(state, date) };
 }
 
 /**

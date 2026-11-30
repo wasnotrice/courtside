@@ -4,13 +4,13 @@
 	import { getApp } from './context.svelte';
 	import {
 		drillsByUse,
-		ensureSeason,
 		fmtDate,
 		KINDS,
 		readSetup,
 		results,
 		rosterOf,
 		runsOn,
+		seasonFor,
 		seasonOf,
 		setupText,
 		summary,
@@ -73,10 +73,14 @@
 		const res = readSetup(k, draftSetup);
 		if ('err' in res) return (err = res.err);
 
+		// The first practice of a school year starts its season, even offline; only a
+		// coach can, so anyone else is told to ask one.
+		const season = seasonFor(view, app.date, app.scope);
+		if ('reason' in season) return (err = season.reason);
+
 		const runId = crypto.randomUUID();
 		const ok = await app.mutate(
-			// The first practice of a school year starts its season, even offline.
-			...ensureSeason(view, app.date),
+			...season.changes,
 			...(create
 				? [
 						{
@@ -142,7 +146,9 @@
 		</div>
 	{/if}
 
-	<button class="primary wide" onclick={openAdd}>+ Add a drill</button>
+	{#if app.can('practice')}
+		<button class="primary wide" onclick={openAdd}>+ Add a drill</button>
+	{/if}
 </main>
 <Tabs />
 
@@ -186,7 +192,9 @@
 					{/if}
 				{/each}
 			</ul>
-			<button class="secondary wide" onclick={newDrill}>+ New drill</button>
+			{#if app.can('program')}
+				<button class="secondary wide" onclick={newDrill}>+ New drill</button>
+			{/if}
 		{/if}
 	</Sheet>
 {/if}

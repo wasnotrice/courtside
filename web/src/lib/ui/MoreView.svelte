@@ -1,16 +1,19 @@
-<!-- The More tab: the account page, People and Devices for admins, and the sync inspector. -->
+<!-- The More tab: the account page, People and Devices for admins, Programs for organization admins, and the sync inspector. -->
 <script lang="ts">
 	import { administersAny } from '$lib/sync/people';
+	import { createsPrograms } from '$lib/sync/permissions';
 	import AccountView from './AccountView.svelte';
 	import DevicesView from './DevicesView.svelte';
 	import PeopleView from './PeopleView.svelte';
+	import ProgramsView from './ProgramsView.svelte';
 	import { getApp } from './context.svelte';
 	import RejectionCount from './RejectionCount.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import SyncInspector from './SyncInspector.svelte';
 
 	const app = getApp();
-	const admin = $derived(administersAny(app.sync.snapshot.scope));
+	const admin = $derived(administersAny(app.scope));
+	const orgAdmin = $derived(createsPrograms(app.scope));
 </script>
 
 {#if app.more === 'account'}
@@ -19,6 +22,8 @@
 	<PeopleView />
 {:else if app.more === 'devices'}
 	<DevicesView />
+{:else if app.more === 'programs'}
+	<ProgramsView />
 {:else if app.more === 'sync'}
 	<SyncInspector />
 {:else}
@@ -36,6 +41,12 @@
 			<button class="card" onclick={() => (app.more = 'devices')}>
 				<b>Devices</b>
 				<span class="muted">Everyone's phones, to sign out a lost one</span>
+			</button>
+		{/if}
+		{#if orgAdmin}
+			<button class="card" onclick={() => (app.more = 'programs')}>
+				<b>Programs</b>
+				<span class="muted">Switch programs, or create one</span>
 			</button>
 		{/if}
 		<button class="card" onclick={() => (app.more = 'sync')}>

@@ -68,7 +68,8 @@ into, one note per game or run: restore it and save them again, or let them go. 
 			</div>
 		{:else}
 			<div class="acts">
-				<button disabled={busy === key(l)} onclick={() => restore(l)}>
+				<!-- Restoring needs the role to record games (or practice) again. -->
+				<button hidden={!app.can(kind === 'game' ? 'games' : 'practice')} disabled={busy === key(l)} onclick={() => restore(l)}>
 					{busy === key(l) ? 'Restoring…' : !l.gone ? 'Save them again' : l.kind === 'game' ? 'Restore the game' : 'Restore the drill'}
 				</button>
 				<button onclick={() => (confirming = key(l))}>Dismiss</button>
