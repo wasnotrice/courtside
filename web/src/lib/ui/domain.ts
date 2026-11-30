@@ -87,6 +87,31 @@ export function fmtDate(iso: string) {
 	}
 }
 
+// Calendar days as UTC midnights, so stepping never trips over a clock change.
+const DAY = 86_400_000;
+const utc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+
+/** The date `n` days after `iso` (before, when negative). */
+export function addDays(iso: string, n: number) {
+	return new Date(utc(iso) + n * DAY).toISOString().slice(0, 10);
+}
+
+/**
+ * The practice date as the Practice tab names it: "Today · Mon, Nov 30",
+ * "Tue, Nov 24 · 6 days ago". The year shows only when it isn't today's.
+ */
+export function dayLabel(iso: string, today: string) {
+	const days = Math.round((utc(iso) - utc(today)) / DAY);
+	const date =
+		iso.slice(0, 4) === today.slice(0, 4)
+			? fmtDate(iso)
+			: new Date(iso + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+	if (days === 0) return `Today · ${date}`;
+	if (days === -1) return `Yesterday · ${date}`;
+	if (days === 1) return `Tomorrow · ${date}`;
+	return days < 0 ? `${date} · ${-days} days ago` : `${date} · in ${days} days`;
+}
+
 export function setupText(kind: Kind, setup: number | null) {
 	if (setup == null) return kind === 'count' ? 'No set length' : 'No set reps';
 	if (kind === 'makes') return `Out of ${setup}`;
