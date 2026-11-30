@@ -19,7 +19,7 @@ defmodule Courtside.Accounts do
 
   import Ecto.Query
 
-  alias Courtside.{Devices, Repo}
+  alias Courtside.{Database, Devices, Repo}
   alias Courtside.Schema.{OrganizationAdmin, Program, ProgramRole, User}
 
   @type role :: :admin | :coach | :games | :practice
@@ -181,6 +181,212 @@ defmodule Courtside.Accounts do
   """
   @spec organization_of(User.t()) :: String.t() | nil
   def organization_of(%User{} = user), do: user |> organizations() |> List.first()
+
+  @doc """
+  Sets the user's roles in the program to exactly `roles`; none removes them from it.
+  A program can't be left without an admin unless its organization has an admin, who
+  administers every program.
+  """
+  @spec set_roles(User.t(), String.t(), [role()]) :: :ok | {:error, :last_admin}
+  def set_roles(%User{} = user, program_id, roles) do
+    # One writing transaction (run one at a time), so two admins removing each other
+    # at once can't both pass the check and leave the program with no admin.
+    Database.write_transaction(fn ->
+      current =
+        Map.get(scope(user, program_organization!(program_id)).roles, program_id, MapSet.new())
+
+      wanted = MapSet.new(roles)
+
+      if :admin in current and :admin not in wanted and last_admin?(user, program_id) do
+        Repo.rollback(:last_admin)
+      else
+        to_add = MapSet.difference(wanted, current) |> MapSet.to_list()
+        to_remove = MapSet.difference(current, wanted) |> MapSet.to_list()
+        if to_add != [], do: :ok = grant(user, program_id, to_add)
+        if to_remove != [], do: :ok = revoke(user, program_id, to_remove)
+      end
+    end)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, :last_admin} -> {:error, :last_admin}
+    end
+  end
+
+  @doc """
+  Invites someone to a program with `roles`: creates the user if the email is new (an
+  existing user keeps their name), grants the roles, starts their #{@invite_days} days
+  if they've never signed in, and emails them how to get the app and sign in. The
+  email isn't sent if the server can't send email (`Courtside.Mailer.ready?/0`).
+  """
+  @spec invite(User.t() | nil, String.t(), String.t(), String.t(), [role()]) ::
+          {:ok, User.t()}
+          | {:error, :no_roles | :other_organization | Ecto.Changeset.t()}
+  def invite(_inviter, _program_id, _email, _name, []), do: {:error, :no_roles}
+
+  def invite(inviter, program_id, email, name, roles) do
+    with {:ok, user} <- existing_or_new(email, name),
+         :ok <- grant(user, program_id, roles) do
+      {:ok, send_invite(inviter, program_id, user)}
+    end
+  end
+
+  @doc """
+  Emails the invite again and restarts its #{@invite_days} days, for someone who hasn't
+  signed in yet.
+  """
+  @spec resend_invite(User.t() | nil, String.t(), User.t()) :: :ok | {:error, :signed_in}
+  def resend_invite(_inviter, _program_id, %User{signed_in_at: %DateTime{}}),
+    do: {:error, :signed_in}
+
+  def resend_invite(inviter, program_id, %User{} = user) do
+    send_invite(inviter, program_id, user)
+    :ok
+  end
+
+  @doc """
+  The people with a role in the program, by name: their roles, and `:signed_in`,
+  `:invited` (with when the invite expires) or `:expired`.
+  """
+  @spec people(String.t()) :: [map()]
+  def people(program_id) do
+    from(r in ProgramRole,
+      join: u in User,
+      on: u.id == r.user_id,
+      where: r.program_id == ^program_id,
+      order_by: [u.name, u.email, r.role],
+      select: {u, r.role}
+    )
+    |> Repo.all()
+    |> Enum.chunk_by(fn {u, _} -> u.id end)
+    |> Enum.map(fn [{user, _} | _] = rows ->
+      %{
+        user: user,
+        roles: Enum.map(rows, &elem(&1, 1)),
+        status: status(user),
+        invite_expires_at: user.invited_at && DateTime.add(user.invited_at, @invite_days, :day)
+      }
+    end)
+  end
+
+  defp status(%User{signed_in_at: %DateTime{}}), do: :signed_in
+  defp status(user), do: if(can_sign_in?(user), do: :invited, else: :expired)
+
+  defp existing_or_new(email, name) do
+    case get_user_by_email(email) do
+      nil -> create_user(email, name)
+      user -> {:ok, user}
+    end
+  end
+
+  defp send_invite(inviter, program_id, user) do
+    user = if user.signed_in_at, do: user, else: invited!(user)
+    program = Repo.get!(Program, program_id)
+
+    if Courtside.Mailer.ready?() do
+      user |> invite_email(inviter, program) |> Courtside.Mailer.deliver_later("an invite")
+    end
+
+    user
+  end
+
+  defp invite_email(user, inviter, program) do
+    url = CourtsideWeb.Endpoint.url()
+    by = if inviter, do: "#{inviter.name} added you", else: "You've been added"
+
+    Swoosh.Email.new(
+      to: {user.name, user.email},
+      from: Courtside.Mailer.from(),
+      subject: "You're invited to Courtside",
+      text_body: """
+      #{by} to Courtside for #{program.name}.
+
+      On an iPhone: open #{url} in Safari, tap Share, then Add to Home Screen. Open
+      Courtside from your home screen and sign in with this email address, #{user.email}.
+      We'll email you a code to type in.
+
+      On an Android phone: open #{url} in Chrome, choose Install app from the menu, then
+      sign in the same way.
+
+      This invite works for #{@invite_days} days.
+      """
+    )
+  end
+
+  # Whether the user is the program's only admin and nobody administers its organization.
+  defp last_admin?(user, program_id) do
+    org = program_organization!(program_id)
+
+    other_admins =
+      Repo.exists?(
+        from r in ProgramRole,
+          where: r.program_id == ^program_id and r.role == :admin and r.user_id != ^user.id
+      )
+
+    org_admins = Repo.exists?(from a in OrganizationAdmin, where: a.organization_id == ^org)
+    not other_admins and not org_admins
+  end
+
+  @doc """
+  The program in `actor`'s organization that `actor` (the requesting device) may manage
+  people in, or nil: its admins, the organization's admins, and a device without a
+  user, which has full access until launch.
+  """
+  @spec administered_program(Courtside.Schema.Device.t(), term()) :: Program.t() | nil
+  def administered_program(actor, program_id) do
+    with {:ok, id} <- Ecto.UUID.cast(program_id),
+         %Program{} = program <- Repo.get(Program, id),
+         true <- program.organization_id == actor.organization_id,
+         true <- administers?(actor, program.id) do
+      program
+    else
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Whether `actor` may sign out `device`: its own user's, or, for an admin, a device of
+  someone with a role in a program they administer (an organization admin, anyone's in
+  the organization).
+  """
+  @spec may_revoke?(Courtside.Schema.Device.t(), Courtside.Schema.Device.t()) :: boolean()
+  def may_revoke?(actor, device) do
+    cond do
+      Devices.manageable_by?(device, actor) -> true
+      device.organization_id != actor.organization_id -> false
+      is_nil(actor.user_id) -> true
+      is_nil(device.user_id) -> scope_of(actor).org_admin
+      # Only an organization admin can sign out another organization admin's devices.
+      org_admin?(device.user_id, device.organization_id) -> scope_of(actor).org_admin
+      true -> administers_someone?(actor, device.user_id)
+    end
+  end
+
+  defp org_admin?(user_id, org) do
+    Repo.exists?(
+      from a in OrganizationAdmin, where: a.user_id == ^user_id and a.organization_id == ^org
+    )
+  end
+
+  defp administers?(%{user_id: nil}, _program_id), do: true
+
+  defp administers?(actor, program_id) do
+    scope = scope_of(actor)
+    scope.org_admin or :admin in Map.get(scope.roles, program_id, MapSet.new())
+  end
+
+  defp administers_someone?(actor, user_id) do
+    scope = scope_of(actor)
+
+    scope.org_admin or
+      Repo.exists?(
+        from r in ProgramRole,
+          where:
+            r.user_id == ^user_id and
+              r.program_id in ^for({p, roles} <- scope.roles, :admin in roles, do: p)
+      )
+  end
+
+  defp scope_of(actor), do: scope(%User{id: actor.user_id}, actor.organization_id)
 
   @spec get_user!(String.t()) :: User.t()
   def get_user!(id), do: Repo.get!(User, id)

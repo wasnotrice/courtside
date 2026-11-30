@@ -13,7 +13,6 @@ defmodule Courtside.SignIn do
   """
 
   import Ecto.Query
-  require Logger
 
   alias Courtside.{Accounts, Database, Devices, Mailer, Repo}
   alias Courtside.Schema.SignInCode
@@ -30,7 +29,7 @@ defmodule Courtside.SignIn do
   def request_code(email, now \\ DateTime.utc_now(:second)) do
     email = normalize(email)
 
-    if Application.get_env(:courtside, :mail_ready, true) do
+    if Mailer.ready?() do
       prune(now)
 
       # Counting and inserting in one writing transaction (run one at a time) keeps
@@ -54,7 +53,9 @@ defmodule Courtside.SignIn do
           end
         end)
 
-      if to_send, do: deliver_later(to_send)
+      # In the background: waiting for Postmark only for addresses that can sign in would
+      # tell them apart by timing.
+      if to_send, do: Mailer.deliver_later(to_send, "a sign-in code")
       :ok
     else
       {:error, :mail_not_ready}
@@ -155,22 +156,10 @@ defmodule Courtside.SignIn do
   defp prune(now),
     do: Repo.delete_all(from c in SignInCode, where: c.inserted_at < ^DateTime.add(now, -1, :day))
 
-  # In the background, so every request answers alike and at once: waiting for Postmark
-  # only for addresses that can sign in would tell them apart by timing. A refused
-  # delivery is logged without the message, which holds the code.
-  defp deliver_later(email) do
-    Task.Supervisor.start_child(Courtside.MailTasks, fn ->
-      case Mailer.deliver(email) do
-        {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("Couldn't email a sign-in code: #{inspect(reason)}")
-      end
-    end)
-  end
-
   defp code_email(user, code) do
     Swoosh.Email.new(
       to: {user.name, user.email},
-      from: Application.fetch_env!(:courtside, :mail_from),
+      from: Mailer.from(),
       subject: "Your Courtside code: #{code}",
       text_body: """
       Your code to sign in to Courtside is #{code}.

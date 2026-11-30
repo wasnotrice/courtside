@@ -39,8 +39,8 @@ export type GameMode = 'live' | 'plays' | 'box';
 
 export type Tab = 'today' | 'games' | 'roster' | 'history' | 'more';
 
-/** The More tab's screens: its menu, the account page, and the sync inspector. */
-export type MoreScreen = 'menu' | 'account' | 'sync';
+/** The More tab's screens: its menu, the account page, People and Devices for admins, and the sync inspector. */
+export type MoreScreen = 'menu' | 'account' | 'people' | 'devices' | 'sync';
 
 export class AppState {
 	tab = $state<Tab>('today');

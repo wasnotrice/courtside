@@ -37,6 +37,13 @@ defmodule CourtsideWeb.Router do
     get "/account", AccountController, :show
     patch "/devices/:id", AccountController, :rename
     delete "/devices/:id", AccountController, :revoke
+
+    # A program's people and devices, for its admins.
+    get "/programs/:program_id/people", PeopleController, :index
+    post "/programs/:program_id/people", PeopleController, :create
+    put "/programs/:program_id/people/:user_id", PeopleController, :update
+    post "/programs/:program_id/people/:user_id/invite", PeopleController, :resend
+    get "/programs/:program_id/devices", PeopleController, :devices
   end
 
   # Anything else under /api is a JSON 404, not the web app.

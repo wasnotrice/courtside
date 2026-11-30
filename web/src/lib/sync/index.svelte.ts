@@ -3,6 +3,7 @@
 
 import { DexieDeviceStore, requestCode, setUpDevice, signIn, tokenFrom, type DeviceInfo } from './device';
 import { signOut, type SignOutResult } from './account';
+import type { Invite } from './people';
 import { DexieStore } from './dexie-store';
 import { SyncEngine, type SyncSnapshot } from './engine';
 import {
@@ -13,7 +14,7 @@ import {
 	verifySignInCode,
 	type ServerConfig
 } from './transport';
-import type { AccountDevice, AccountResponse, HistoryEntry } from './types';
+import type { AccountDevice, AccountResponse, HistoryEntry, Person, ProgramDevice, Role } from './types';
 
 export type { MutateResult, Phase, SyncSnapshot } from './engine';
 export type * from './types';
@@ -87,6 +88,12 @@ export interface Sync {
 	account(): Promise<AccountResponse>;
 	renameDevice(id: string, name: string): Promise<AccountDevice>;
 	revokeDevice(id: string): Promise<void>;
+	/** A program's people and devices, for its admins. Need a connection. */
+	people(programId: string): Promise<Person[]>;
+	invite(programId: string, invite: Invite): Promise<{ person: Person; emailed: boolean }>;
+	setRoles(programId: string, userId: string, roles: Role[]): Promise<Person | null>;
+	resendInvite(programId: string, userId: string): Promise<void>;
+	programDevices(programId: string): Promise<ProgramDevice[]>;
 	/**
 	 * Revokes this phone's tokens, then deletes this organization's local data (pending
 	 * changes included) and the stored tokens. Reload afterward. Needs a connection.
@@ -157,6 +164,11 @@ async function openSync(device: DeviceInfo): Promise<Sync> {
 			return renamed;
 		},
 		revokeDevice: (id) => transport.revokeDevice(id),
+		people: (programId) => transport.people(programId),
+		invite: (programId, invite) => transport.invite(programId, invite),
+		setRoles: (programId, userId, roles) => transport.setRoles(programId, userId, roles),
+		resendInvite: (programId, userId) => transport.resendInvite(programId, userId),
+		programDevices: (programId) => transport.programDevices(programId),
 		signOut: async () => {
 			if (engine.snapshot.offline) return { ok: false, reason: 'Turn off "Simulate offline" to sign out.' };
 			const kept = await deviceStore.loadPrevious();

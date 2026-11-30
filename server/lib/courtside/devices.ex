@@ -95,6 +95,24 @@ defmodule Courtside.Devices do
     do:
       Repo.all(from d in Device, where: d.user_id == ^user_id, order_by: [d.inserted_at, d.name])
 
+  @doc "The devices of everyone with a role in the program, each with its user, by name."
+  @spec in_program(String.t()) :: [{Device.t(), Courtside.Schema.User.t()}]
+  def in_program(program_id) do
+    users =
+      from r in Courtside.Schema.ProgramRole,
+        where: r.program_id == ^program_id,
+        select: r.user_id
+
+    Repo.all(
+      from d in Device,
+        join: u in Courtside.Schema.User,
+        on: u.id == d.user_id,
+        where: d.user_id in subquery(users),
+        order_by: [u.name, d.inserted_at],
+        select: {d, u}
+    )
+  end
+
   @doc "The device with this id, or nil (also for an id that isn't a UUID)."
   @spec get(term()) :: Device.t() | nil
   def get(id) do
@@ -105,8 +123,9 @@ defmodule Courtside.Devices do
   end
 
   @doc """
-  Whether `actor` (the device making the request) may rename or revoke `device`: its
-  user's own devices, or, for a device without a user, only itself.
+  Whether `device` is `actor`'s own (the device making the request): its user's, or,
+  for a device without a user, itself. Owners rename and revoke their devices; admins
+  can also revoke (`Courtside.Accounts.may_revoke?/2`).
   """
   @spec manageable_by?(Device.t(), Device.t()) :: boolean()
   def manageable_by?(%Device{} = device, %Device{user_id: nil} = actor), do: device.id == actor.id

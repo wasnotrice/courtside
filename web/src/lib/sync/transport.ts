@@ -6,7 +6,18 @@
 
 import { Socket } from 'phoenix';
 import type { DeviceResponse, SignInResponse } from './device';
-import type { AccountDevice, AccountResponse, HistoryEntry, PullResponse, PushRequest, PushResponse } from './types';
+import type { Invite } from './people';
+import type {
+	AccountDevice,
+	AccountResponse,
+	HistoryEntry,
+	Person,
+	ProgramDevice,
+	PullResponse,
+	PushRequest,
+	PushResponse,
+	Role
+} from './types';
 
 export interface Transport {
 	push(request: PushRequest): Promise<PushResponse>;
@@ -85,6 +96,39 @@ export class HttpTransport implements Transport {
 	/** Revokes a device; revoking this phone's own signs it out. */
 	async revokeDevice(id: string): Promise<void> {
 		await this.request(`/api/devices/${encodeURIComponent(id)}`, { method: 'DELETE' });
+	}
+
+	/** A program's people, for its admins. */
+	async people(programId: string): Promise<Person[]> {
+		return (await this.request<{ people: Person[] }>(`/api/programs/${encodeURIComponent(programId)}/people`, { method: 'GET' })).people;
+	}
+
+	/** Invites someone; `emailed` is false when the server can't send email yet. */
+	invite(programId: string, invite: Invite): Promise<{ person: Person; emailed: boolean }> {
+		return this.json('POST', `/api/programs/${encodeURIComponent(programId)}/people`, invite);
+	}
+
+	/** Sets someone's roles in the program; none removes them (and answers null). */
+	async setRoles(programId: string, userId: string, roles: Role[]): Promise<Person | null> {
+		const person = await this.json<Person | Record<string, never>>(
+			'PUT',
+			`/api/programs/${encodeURIComponent(programId)}/people/${encodeURIComponent(userId)}`,
+			{ roles }
+		);
+		return 'id' in person ? (person as Person) : null;
+	}
+
+	async resendInvite(programId: string, userId: string): Promise<void> {
+		await this.request(`/api/programs/${encodeURIComponent(programId)}/people/${encodeURIComponent(userId)}/invite`, { method: 'POST' });
+	}
+
+	/** The devices of everyone in a program, for its admins. */
+	async programDevices(programId: string): Promise<ProgramDevice[]> {
+		return (await this.request<{ devices: ProgramDevice[] }>(`/api/programs/${encodeURIComponent(programId)}/devices`, { method: 'GET' })).devices;
+	}
+
+	private json<T>(method: string, path: string, body: unknown): Promise<T> {
+		return this.request(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 	}
 
 	private request<T>(path: string, init: RequestInit): Promise<T> {
