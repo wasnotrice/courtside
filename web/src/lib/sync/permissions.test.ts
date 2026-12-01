@@ -19,8 +19,13 @@ describe('what a scope allows in a program', () => {
 
 	it('nothing in another program; everything with no scope yet', () => {
 		expect(allows(scope({ p: ['coach'] }), 'q', 'games')).toBe(false);
-		expect(allows(scope({}, true), 'q', 'games')).toBe(false);
+		expect(allows(scope({ p: ['coach'] }), 'q', 'games')).toBe(false);
 		expect(allows(null, 'q', 'program')).toBe(true);
+	});
+
+	it('an organization admin is a coach in every program, with no roles of their own', () => {
+		const orgAdmin = scope({}, true);
+		expect([allows(orgAdmin, 'p', 'program'), allows(orgAdmin, 'q', 'games'), allows(orgAdmin, 'p', 'practice')]).toEqual([true, true, true]);
 	});
 
 	it('programs are created by organization admins; screens name the roles an area needs', () => {
@@ -34,6 +39,7 @@ describe('what a scope allows in a program', () => {
 	it('seasons are started by a coach of any program', () => {
 		expect(startsSeasons(scope({ p: ['games'], q: ['coach'] }))).toBe(true);
 		expect(startsSeasons(scope({ p: ['games', 'practice', 'admin'] }))).toBe(false);
+		expect(startsSeasons(scope({}, true))).toBe(true);
 		expect(startsSeasons(null)).toBe(true);
 	});
 });
