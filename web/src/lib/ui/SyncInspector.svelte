@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { getApp } from './context.svelte';
 	import StatusPill from './StatusPill.svelte';
-	import Tabs from './Tabs.svelte';
 
 	const app = getApp();
 	const s = $derived(app.sync.snapshot);
@@ -123,4 +122,3 @@
 		<p class="muted">Nothing waiting.</p>
 	{/if}
 </main>
-<Tabs />

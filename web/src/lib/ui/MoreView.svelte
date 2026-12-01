@@ -10,6 +10,7 @@
 	import RejectionCount from './RejectionCount.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import SyncInspector from './SyncInspector.svelte';
+	import Tabs from './Tabs.svelte';
 
 	const app = getApp();
 	const admin = $derived(administersAny(app.scope));
@@ -55,6 +56,8 @@
 		</button>
 	</main>
 {/if}
+<!-- On every More screen, so there's always a way out. -->
+<Tabs />
 
 <style>
 	.more {
