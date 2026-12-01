@@ -776,7 +776,8 @@ tokens stay as they are; signing in is how a phone gets one.
   - **Practice:** drill runs and results.
 
   Any role in a program lets a person read all of it.
-- **An organization admin** creates programs and is an admin of every program. Eric
+- **An organization admin** creates programs and is an admin and a coach of every
+  program, with no roles to grant. Eric
   makes the first with `bin/user`; whoever creates a program becomes its admin and
   coach.
 - **Seasons are school-wide,** and only coaches create or change them. At the

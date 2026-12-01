@@ -59,7 +59,8 @@ whole program.
 _Avoid_: Permission (for the role itself), manager
 
 **Organization admin**:
-A user who can create programs and is an admin of every program in the organization.
+A user who can create programs, is an admin of every program in the organization, and
+holds Coach in every program without being given it.
 _Avoid_: Owner, superuser
 
 **Invite**:

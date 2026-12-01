@@ -28,7 +28,7 @@
 	{:else}
 		<button class="primary wide" onclick={() => (creating = true)}>+ New program</button>
 	{/if}
-	<p class="hint">You're an admin of every program. Whoever creates one is also its coach.</p>
+	<p class="hint">You're an admin and a coach of every program.</p>
 </main>
 
 <style>

@@ -10,7 +10,7 @@ defmodule Courtside.Accounts do
     * `:practice`: drill runs and results.
 
   Any role in a program lets them read all of it. An organization admin can create
-  programs and is an admin of every program in the organization.
+  programs and is an admin and a coach of every program in the organization.
 
   A user's scope is what they may do in an organization (`scope/2`). Its id changes
   whenever it does: pull returns the scope, and a phone that sees a new id pulls from

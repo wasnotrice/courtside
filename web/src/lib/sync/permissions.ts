@@ -99,9 +99,9 @@ export function allows(scope: Scope | null, programId: string, area: Area): bool
 	return holds(scope, programId, AREA_ROLES[area]);
 }
 
-/** Whether `scope` may start or change seasons: a coach of any program. */
+/** Whether `scope` may start or change seasons: an organization admin, or a coach of any program. */
 export function startsSeasons(scope: Scope | null): boolean {
-	return !scope || Object.keys(scope.roles).some((programId) => holds(scope, programId, COACH));
+	return !scope || scope.org_admin || Object.keys(scope.roles).some((programId) => holds(scope, programId, COACH));
 }
 
 /** Whether `scope` may create programs: an organization admin, or no scope yet (see `Scope`). */
@@ -109,9 +109,12 @@ export function createsPrograms(scope: Scope | null): boolean {
 	return !scope || scope.org_admin;
 }
 
-/** Whether `scope` holds any of `roles` in the program. A null scope holds them all. */
+/**
+ * Whether `scope` holds any of `roles` in the program. A null scope holds them all, and
+ * so does an organization admin: coach everywhere (which includes games and practice).
+ */
 export function holds(scope: Scope | null, programId: string, roles: readonly Role[]): boolean {
-	return !scope || (scope.roles[programId] ?? []).some((r) => roles.includes(r));
+	return !scope || scope.org_admin || (scope.roles[programId] ?? []).some((r) => roles.includes(r));
 }
 
 function need(scope: Scope, program: Program | undefined, roles: readonly Role[]) {

@@ -13,6 +13,8 @@ defmodule Courtside.Sync.Permissions do
     * seasons: Coach in any program;
     * drill runs and results: Coach or Practice;
     * games and plays: Coach or Games.
+
+  An organization admin is a coach in every program, whatever roles they hold.
   """
 
   alias Courtside.Repo
@@ -42,7 +44,7 @@ defmodule Courtside.Sync.Permissions do
   end
 
   def check("season.put", _args, %{scope: scope}) do
-    if Enum.any?(scope.roles, fn {_program, roles} -> :coach in roles end),
+    if scope.org_admin or Enum.any?(scope.roles, fn {_program, roles} -> :coach in roles end),
       do: :ok,
       else: {:error, "Only a coach can change seasons."}
   end
@@ -87,6 +89,7 @@ defmodule Courtside.Sync.Permissions do
     held = Map.get(scope.roles, program.id, MapSet.new())
 
     cond do
+      scope.org_admin -> :ok
       Enum.any?(roles, &(&1 in held)) -> :ok
       roles == @games -> {:error, "You can't record games for #{program.name}."}
       roles == @practice -> {:error, "You can't record practice for #{program.name}."}
